@@ -335,11 +335,58 @@
   const fmtHora = new Intl.DateTimeFormat('es-CL', { timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const horaDe = (ts) => fmtHora.format(new Date(ts));
 
+  // Reacciones de un mensaje del chat: se agregan dejándolo apretado (Andro, 2026-12-21)
+  function reacsMensaje(p) {
+    const reacs = Datos.reacciones(p.id);
+    if (!reacs.length) return '';
+    return '<div class="msg-reacs">' + EMOJIS.filter((e) => reacs.some((r) => r.emoji === e)).map((e) => {
+      const de = reacs.filter((r) => r.emoji === e);
+      return '<button type="button" class="reac" data-acc="reaccionar" data-id="' + p.id + '" data-e="' + e + '" aria-pressed="' + de.some((r) => r.autor === st.yo) + '" title="' + esc(de.map((r) => r.autor).join(', ')) + '">' + e + (de.length > 1 ? '<span class="num">' + de.length + '</span>' : '') + '</button>';
+    }).join('') + '</div>';
+  }
+
+  // Dejar apretado un mensaje (o clic derecho en el computador) abre los emojis para reaccionar
+  (function apretarParaReaccionar() {
+    const vista = document.getElementById('vista');
+    let t = null;
+    const abrir = (id) => {
+      st.picker = id;
+      st.recienAbierto = Date.now();
+      if (navigator.vibrate) navigator.vibrate(10);
+      pintar();
+    };
+    vista.addEventListener('touchstart', (e) => {
+      const b = e.target.closest('.msg .burbuja');
+      if (!b || e.touches.length !== 1 || e.target.closest('button, a')) return;
+      const id = b.closest('.msg').id.slice(2);
+      const x0 = e.touches[0].clientX, y0 = e.touches[0].clientY;
+      t = { x0, y0, timer: setTimeout(() => { t = null; abrir(id); }, 450) };
+    }, { passive: true });
+    vista.addEventListener('touchmove', (e) => {
+      if (t && Math.hypot(e.touches[0].clientX - t.x0, e.touches[0].clientY - t.y0) > 10) { clearTimeout(t.timer); t = null; }
+    }, { passive: true });
+    const soltar = () => { if (t) { clearTimeout(t.timer); t = null; } };
+    vista.addEventListener('touchend', soltar);
+    vista.addEventListener('touchcancel', soltar);
+    vista.addEventListener('contextmenu', (e) => {
+      const b = e.target.closest('.msg .burbuja');
+      if (!b) return;
+      e.preventDefault();
+      abrir(b.closest('.msg').id.slice(2));
+    });
+    document.addEventListener('click', (e) => {
+      if (!st.picker || e.target.closest('.msg-picker') || Date.now() - (st.recienAbierto || 0) < 400) return;
+      st.picker = null;
+      pintar();
+    });
+  })();
+
   function htmlMensaje(p) {
     const mio = p.autor === st.yo;
     return '<div class="msg' + (mio ? ' mio' : '') + (st.flash === p.id ? ' flash' : '') + '" id="p-' + p.id + '">' +
       av(p.autor) +
-      '<div class="burbuja"><div class="quien"><span>' + esc(p.autor) + '</span><span class="hora">' + horaDe(p.ts) + '</span></div>' + htmlCita(p) + '<div>' + conMenciones(p.texto) + '</div></div>' +
+      (st.picker === p.id ? '<div class="msg-picker" role="menu">' + EMOJIS.map((e) => '<button type="button" class="reac" data-acc="reaccionar" data-id="' + p.id + '" data-e="' + e + '" aria-label="Reaccionar ' + e + '">' + e + '</button>').join('') + '</div>' : '') +
+      '<div class="burbuja"><div class="quien"><span>' + esc(p.autor) + '</span><span class="hora">' + horaDe(p.ts) + '</span></div>' + htmlCita(p) + '<div>' + conMenciones(p.texto) + '</div>' + reacsMensaje(p) + '</div>' +
       '<button type="button" class="responder" data-acc="responder" data-id="' + p.id + '" aria-label="Responder a ' + esc(p.autor) + '" title="Responder">' + iconoResponder + '</button>' +
       '</div>';
   }
