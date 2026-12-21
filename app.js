@@ -203,17 +203,30 @@
       gana[k] = new Set(grupos[k].filter((p) => p.puntaje === mx).map((p) => p.autor));
     });
     const mes = hoy().slice(0, 7);
+    // Torneo semanal, de lunes a domingo (Andro, 2026-12-21)
+    const lunes = lunesDe(hoy());
     const pts = {};
     miembros().forEach((m) => { pts[m.nombre] = 0; });
-    res.filter((p) => p.dia.startsWith(mes)).forEach((p) => {
+    res.filter((p) => p.dia >= lunes).forEach((p) => {
       pts[p.autor] = (pts[p.autor] || 0) + 1 + (gana[p.dia + '|' + p.juego].has(p.autor) ? 3 : 0);
     });
-    return { res, grupos, gana, pts, mes };
+    return { res, grupos, gana, pts, mes, lunes };
+  }
+  // 'AAAA-MM-DD' del lunes de la semana de ese día
+  function lunesDe(dia) {
+    const d = new Date(dia + 'T12:00:00Z');
+    d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+    return d.toISOString().slice(0, 10);
+  }
+  function nombreSemana(lunes) {
+    const a = new Date(lunes + 'T12:00:00Z');
+    const b = new Date(a.getTime() + 6 * 864e5);
+    const f = (d, mes) => new Intl.DateTimeFormat('es-CL', { timeZone: 'UTC', day: 'numeric', month: mes ? 'short' : undefined }).format(d).replace('.', '');
+    return 'Semana del ' + f(a, a.getUTCMonth() !== b.getUTCMonth()) + ' al ' + f(b, true);
   }
 
   function vistaStats() {
-    const { grupos, gana, pts, mes } = calcular();
-    const nombreMes = new Intl.DateTimeFormat('es-CL', { timeZone: 'America/Santiago', month: 'long' }).format(new Date());
+    const { grupos, gana, pts, mes, lunes } = calcular();
     const tabla = Object.entries(pts).sort((a, b) => b[1] - a[1]);
     const mios = pts[st.yo] || 0;
     const maxP = Math.max(1, ...tabla.map((x) => x[1]));
@@ -231,7 +244,7 @@
         sub = 'a ' + (arriba[1] - mios) + ' puntos de ' + arriba[0];
       }
     }
-    let h = '<div class="stats"><div class="tarjeta"><div class="torneo-cab"><div><span class="etq">Torneo de ' + esc(nombreMes) + '</span><span class="grande">' + titulo + '</span></div><span class="gris num">' + esc(sub) + '</span></div><div class="barras">';
+    let h = '<div class="stats"><div class="tarjeta"><div class="torneo-cab"><div><span class="etq">Torneo · ' + esc(nombreSemana(lunes)) + '</span><span class="grande">' + titulo + '</span></div><span class="gris num">' + esc(sub) + '</span></div><div class="barras">';
     tabla.forEach(([n, p]) => {
       h += '<div class="barra' + (n === st.yo ? ' yo' : '') + '" title="' + esc(n) + ': ' + p + ' puntos"><span class="n">' + esc(n === st.yo ? 'Tú' : n) + '</span><div class="b"><i style="width:' + Math.round((p / maxP) * 88) + '%"></i><span class="num">' + p + '</span></div></div>';
     });
