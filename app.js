@@ -5,7 +5,7 @@
   // Pocas y sin lluvia: ver "Notificaciones" en el CLAUDE.md del proyecto.
   const NOTIFS = [
     ['men', 'Cuando te etiquetan', true],
-    ['rem', 'Recordatorio a las 22:00 si no has jugado', true],
+    ['rem', 'Recordatorio 2 horas antes de que cambie un juego que no has jugado', true],
     ['msg', 'Mensajes del chat (máximo uno cada 30 min)', true],
     ['rec', 'Récords y lo mejor o peor del mes (máximo uno al día)', true],
   ];
@@ -638,7 +638,7 @@
     } else {
       h += '<div class="bv-icono campana" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div>' +
         '<h2>Activa los avisos</h2><p>Son pocos y no llueven:</p><ul class="bv-lista">' +
-        '<li><b>Cuando te etiquetan</b>, al tiro.</li><li><b>A las 22:00</b>, si no has jugado nada ese día.</li><li><b>Chat</b>, máximo uno cada 30 minutos.</li></ul>';
+        '<li><b>Cuando te etiquetan</b>, al tiro.</li><li><b>2 horas antes de que cambie un juego</b>, si no lo has jugado.</li><li><b>Chat</b>, máximo uno cada 30 minutos.</li></ul>';
       if (!pushPosible()) {
         h += '<p class="gris">' + esc(notaAvisos()) + '</p><button type="button" class="btn-azul grande" data-bv="listo">Entendido</button>';
       } else if (Notification.permission === 'denied') {
