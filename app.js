@@ -244,11 +244,28 @@
         sub = 'a ' + (arriba[1] - mios) + ' puntos de ' + arriba[0];
       }
     }
-    let h = '<div class="stats"><div class="tarjeta"><div class="torneo-cab"><div><span class="etq">Torneo · ' + esc(nombreSemana(lunes)) + '</span><span class="grande">' + titulo + '</span></div><span class="gris num">' + esc(sub) + '</span></div><div class="barras">';
-    tabla.forEach(([n, p]) => {
-      h += '<div class="barra' + (n === st.yo ? ' yo' : '') + '" title="' + esc(n) + ': ' + p + ' puntos"><span class="n">' + esc(n === st.yo ? 'Tú' : n) + '</span><div class="b"><i style="width:' + Math.round((p / maxP) * 88) + '%"></i><span class="num">' + p + '</span></div></div>';
+    // Podio de la semana (Andro, 2026-12-21): fotos, gradas oro/plata/bronce, sin emojis
+    const quedan = 6 - ((new Date(hoy() + 'T12:00:00Z').getUTCDay() + 6) % 7);
+    const nom = (n) => esc(n === st.yo ? 'Tú' : n);
+    // puesto con empates: mismo puntaje, mismo puesto
+    const puesto = (i) => 1 + tabla.filter((x) => x[1] > tabla[i][1]).length;
+    let h = '<div class="stats"><div class="podio"><div class="podio-cab"><span>' + esc(nombreSemana(lunes)) + '</span><span>' +
+      (quedan === 0 ? 'último día' : 'quedan ' + quedan + (quedan === 1 ? ' día' : ' días')) + '</span></div>' +
+      '<div class="podio-frase">' + titulo + (sub ? ' <span>· ' + esc(sub) + '</span>' : '') + '</div><div class="gradas">';
+    const alto = { 1: 92, 2: 64, 3: 46 };
+    const medalla = { 1: 'oro', 2: 'plata', 3: 'bronce' };
+    [1, 0, 2].filter((i) => tabla[i]).forEach((i) => {
+      const [n, p] = tabla[i];
+      const pu = Math.min(puesto(i), 3);
+      h += '<div class="grada' + (pu === 1 && p > 0 ? ' lider' : '') + '"><span class="podio-av">' + av(n) + '</span><span class="podio-n">' + nom(n) + '</span>' +
+        '<div class="escalon ' + medalla[pu] + '" style="height:' + alto[pu] + 'px"><b class="num">' + p + '</b><small>' + (p === 1 ? 'pt' : 'pts') + '</small></div></div>';
     });
-    h += '</div></div>';
+    h += '</div>';
+    if (tabla.length > 3) {
+      h += '<div class="podio-resto">' + tabla.slice(3).map(([n, p], k) =>
+        '<div class="podio-fila"><span class="num">' + puesto(k + 3) + '</span>' + av(n) + '<span class="pf-n">' + nom(n) + '</span><b class="num">' + p + '</b></div>').join('') + '</div>';
+    }
+    h += '</div>';
 
     // Hoy, una tarjeta por juego
     const jugados = jugadosHoy(st.yo);
@@ -257,14 +274,15 @@
     juegos().filter((j) => j.base || grupos[hoy() + '|' + j.id]).forEach((j) => {
       const g = grupos[hoy() + '|' + j.id] || [];
       const tapa = !jugados.has(j.id);
-      h += '<div class="mini"><span class="etq">' + esc(j.nombre) + '</span>';
+      const ico = j.icono ? '<img class="mini-ico" src="' + esc(j.icono) + '" alt="">' : '<span class="mini-ico letra" style="background:' + COLORES[3 % COLORES.length] + '">' + esc(j.nombre[0]) + '</span>';
+      h += '<div class="mini' + (g.length ? '' : ' vacio-j') + '">' + ico + '<span class="etq">' + esc(j.nombre) + '</span>';
       if (!g.length) {
         h += '<span class="chico">Nadie todavía</span>';
       } else {
         const top = g.reduce((a, b) => (b.puntaje > a.puntaje ? b : a));
         const ganadores = [...gana[hoy() + '|' + j.id]];
         const quien = ganadores.length > 1 ? 'Empate' : ganadores[0];
-        h += '<span class="quien' + (tapa ? ' tapado' : '') + '">' + esc(tapa ? 'Oculto' : quien === st.yo ? 'Tú' : quien) + '</span>';
+        h += '<span class="quien' + (tapa ? ' tapado' : '') + '">' + (tapa || ganadores.length > 1 ? '' : av(quien)) + '<span>' + esc(tapa ? 'Oculto' : quien === st.yo ? 'Tú' : quien) + '</span></span>';
         h += '<span class="num' + (tapa ? ' tapado' : '') + '">' + (tapa ? '000' : fmt(top.puntaje)) + '<span class="gris">/' + fmt(top.max) + '</span></span>';
         if (j.id === 'krillion' && !tapa) h += '<span class="rg">' + rangoKrillion(top.puntaje) + '</span>';
       }
@@ -287,7 +305,7 @@
       '<div class="mini"><span class="grande num">' + racha + '</span><span class="chico">días de racha</span></div>' +
       '<div class="mini"><span class="grande num">' + ganadosMes + '</span><span class="chico">días ganados</span></div>' +
       '<div class="mini"><span class="grande num">' + jugadosMes + '</span><span class="chico">días jugados</span></div></div>';
-    h += '<p class="nota">Puntos del torneo: 3 al que gana el día en cada juego y 1 por jugar.</p></div>';
+    h += '<p class="nota">Torneo semanal, de lunes a domingo: 1 punto por jugar cada juego y 3 más al que gana el día en ese juego.</p></div>';
     return h;
   }
 
