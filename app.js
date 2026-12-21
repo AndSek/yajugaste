@@ -262,6 +262,61 @@
     return '<div class="cita"><b>' + esc(c.autor) + '</b><span>' + esc(textoCita(c)) + '</span></div>';
   }
 
+  function responderA(id) {
+    st.respondiendo = id;
+    pintarRespuesta();
+    $('#mensaje').focus();
+  }
+
+  // Responder deslizando a la derecha, como en WhatsApp (Andro, 2026-12-21). En el computador queda la flecha.
+  (function deslizarParaResponder() {
+    const UMBRAL = 56, TOPE = 76;
+    let t = null;
+    const vista = document.getElementById('vista');
+    vista.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1 || e.target.closest('button, a, input, textarea')) return;
+      const cont = e.target.closest('.msg, .res');
+      if (!cont || !cont.id) return;
+      const mover = cont.classList.contains('msg') ? cont.querySelector('.burbuja') : cont;
+      t = { cont, mover, x0: e.touches[0].clientX, y0: e.touches[0].clientY, dx: 0, modo: null, ico: null, vibro: false };
+    }, { passive: true });
+    vista.addEventListener('touchmove', (e) => {
+      if (!t) return;
+      const dx = e.touches[0].clientX - t.x0, dy = e.touches[0].clientY - t.y0;
+      if (!t.modo) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { t = null; return; }
+        if (dx > 10 && dx > Math.abs(dy) * 1.5) {
+          t.modo = 'desliza';
+          t.ico = document.createElement('span');
+          t.ico.className = 'desliza-ico';
+          t.ico.innerHTML = iconoResponder;
+          t.cont.appendChild(t.ico);
+          t.mover.style.transition = 'none';
+        } else return;
+      }
+      e.preventDefault();
+      t.dx = Math.max(0, Math.min(TOPE, dx * 0.7));
+      t.mover.style.transform = 'translateX(' + t.dx + 'px)';
+      if (t.mover === t.cont) t.ico.style.left = (4 - t.dx) + 'px'; // en tarjetas el ícono queda quieto
+      const listo = t.dx >= UMBRAL;
+      t.ico.style.opacity = String(Math.min(1, t.dx / UMBRAL));
+      t.ico.classList.toggle('listo', listo);
+      if (listo && !t.vibro) { t.vibro = true; if (navigator.vibrate) navigator.vibrate(8); }
+    }, { passive: false });
+    const soltar = () => {
+      if (!t) return;
+      const { cont, mover, ico, dx } = t;
+      t = null;
+      mover.style.transition = 'transform 220ms cubic-bezier(0.23, 1, 0.32, 1)';
+      mover.style.transform = '';
+      if (ico) ico.remove();
+      setTimeout(() => { mover.style.transition = ''; }, 240);
+      if (dx >= UMBRAL) responderA(cont.id.slice(2));
+    };
+    vista.addEventListener('touchend', soltar);
+    vista.addEventListener('touchcancel', () => { if (t) { t.dx = 0; soltar(); } });
+  })();
+
   function htmlMensaje(p) {
     const mio = p.autor === st.yo;
     return '<div class="msg' + (mio ? ' mio' : '') + (st.flash === p.id ? ' flash' : '') + '" id="p-' + p.id + '">' +
@@ -762,9 +817,7 @@
         break;
       }
       case 'responder':
-        st.respondiendo = id;
-        pintarRespuesta();
-        $('#mensaje').focus();
+        responderA(id);
         break;
       case 'picker':
         st.picker = id;
