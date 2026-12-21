@@ -1,0 +1,583 @@
+// ¿Ya jugaste? Pantallas Hoy, Stats y Juegos. Lo visual sigue la maqueta del proyecto.
+(function () {
+  const COLORES = ['#3346C8', '#C2410C', '#0F766E', '#7C3AED', '#B45309', '#BE185D', '#047857', '#1D4ED8', '#9333EA', '#B91C1C'];
+  const EMOJIS = ['🔥', '👏', '😂', '😮'];
+  // Pocas y sin lluvia: ver "Notificaciones" en el CLAUDE.md del proyecto.
+  const NOTIFS = [
+    ['men', 'Cuando te etiquetan', true],
+    ['rem', 'Recordatorio a las 22:00 si no has jugado', true],
+    ['msg', 'Mensajes del chat (máximo uno cada 30 min)', false],
+  ];
+
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = (n) => (n == null ? '' : Number(n).toLocaleString('es-CL'));
+  const fechaCL = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  const hoy = () => fechaCL(new Date());
+
+  const st = {
+    tab: 'hoy',
+    yo: localStorage.getItem('yj-yo') || '',
+    respondiendo: null, // id del post
+    abierto: null, // id del juego abierto
+    picker: null, // post con el selector de emoji abierto
+    flash: null,
+    cargando: Datos.tieneGrupo,
+    pendiente: null, // resultado que llegó antes de elegir nombre
+    vistas: new Set(JSON.parse(localStorage.getItem('yj-menciones-vistas') || '[]')),
+    notif: JSON.parse(localStorage.getItem('yj-notif') || 'null') || Object.fromEntries(NOTIFS.map((n) => [n[0], n[2]])),
+  };
+
+  // ---------- Ayudas de datos ----------
+  const juegos = () => Datos.juegos();
+  const juegoDe = (id) => juegos().find((j) => j.id === id);
+  const miembros = () => Datos.miembros();
+  const colorDe = (nombre) => {
+    const i = miembros().findIndex((m) => m.nombre === nombre);
+    return COLORES[(i < 0 ? 0 : i) % COLORES.length];
+  };
+  const postsHoy = () => Datos.posts().filter((p) => p.dia === hoy()).sort((a, b) => a.ts - b.ts);
+  const jugadosHoy = (quien) => new Set(postsHoy().filter((p) => p.tipo === 'resultado' && p.autor === quien && p.juego).map((p) => p.juego));
+  const oculto = (p) => p.tipo === 'resultado' && p.juego && p.dia === hoy() && p.autor !== st.yo && !jugadosHoy(st.yo).has(p.juego);
+  const etiquetaJuego = (p) => {
+    const j = juegoDe(p.juego);
+    if (!j) return 'Resultado';
+    return j.nombre + (p.numero ? ' #' + p.numero : '');
+  };
+  const textoCita = (p) => {
+    if (!p) return '';
+    if (p.tipo === 'mensaje') return p.texto;
+    if (oculto(p) || p.puntaje == null) return etiquetaJuego(p);
+    return etiquetaJuego(p) + ' · ' + fmt(p.puntaje);
+  };
+  const mencionesDe = (texto) => miembros().map((m) => m.nombre).filter((n) => texto.includes('@' + n));
+  const menPendientes = () => postsHoy().filter((p) => p.autor !== st.yo && (p.menciones || []).includes(st.yo) && !st.vistas.has(p.id));
+
+  function conMenciones(texto) {
+    const nombres = miembros().map((m) => m.nombre).sort((a, b) => b.length - a.length);
+    if (!nombres.length) return esc(texto);
+    const re = new RegExp('(@(?:' + nombres.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + '))', 'g');
+    return texto.split(re).map((t) => {
+      if (t[0] === '@' && nombres.includes(t.slice(1))) return '<span class="mencion' + (t.slice(1) === st.yo ? ' a-mi' : '') + '">' + esc(t) + '</span>';
+      return esc(t);
+    }).join('');
+  }
+
+  // ---------- Pintar ----------
+  function pintar() {
+    document.querySelectorAll('.nav button[data-tab]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tab === st.tab)));
+    const esHoy = st.tab === 'hoy';
+    $('#jugar').hidden = !esHoy;
+    $('#composer').hidden = !esHoy;
+    if (!esHoy) { $('#sugerencias').hidden = true; $('#respuesta').hidden = true; }
+    if (esHoy) {
+      const t = new Intl.DateTimeFormat('es-CL', { timeZone: 'America/Santiago', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()).replace(',', '');
+      $('#titulo').textContent = t.charAt(0).toUpperCase() + t.slice(1);
+    } else {
+      $('#titulo').textContent = st.tab === 'stats' ? 'Stats' : 'Juegos';
+    }
+    document.documentElement.style.setProperty('--fab-abajo', esHoy ? '124px' : '78px');
+
+    const v = $('#vista');
+    const cercaAbajo = v.scrollHeight - v.scrollTop - v.clientHeight < 80;
+    const scrollAntes = v.scrollTop;
+    if (esHoy) { pintarJugar(); v.innerHTML = vistaHoy(); pintarRespuesta(); }
+    else if (st.tab === 'stats') v.innerHTML = vistaStats();
+    else v.innerHTML = vistaJuegos();
+    if (esHoy && (cercaAbajo || st.irAbajo)) { v.scrollTop = v.scrollHeight; st.irAbajo = false; }
+    else v.scrollTop = scrollAntes;
+
+    const pend = menPendientes();
+    $('#fab-mencion').hidden = !pend.length;
+    $('#fab-n').textContent = pend.length;
+  }
+
+  function pintarJugar() {
+    const jugados = jugadosHoy(st.yo);
+    $('#jugar').innerHTML = juegos().map((j) => {
+      const ok = jugados.has(j.id);
+      return '<button type="button" class="' + (ok ? 'jugado' : '') + '" data-acc="abrir" data-id="' + esc(j.id) + '"><b>' + esc(j.nombre) + '</b><span>' + (ok ? 'Jugado' : 'Jugar') + '</span></button>';
+    }).join('');
+  }
+
+  const iconoResponder = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 7L5 12l5 5M5 12h9a5 5 0 0 1 5 5v1"/></svg>';
+
+  function vistaHoy() {
+    const ps = postsHoy();
+    if (!ps.length) {
+      if (st.cargando) return '<div class="vacio">Cargando el grupo…</div>';
+      return '<div class="vacio">Todavía nadie juega hoy.<br>Juega uno arriba y pega tu resultado con el botón azul.</div>';
+    }
+    const jugados = jugadosHoy(st.yo);
+    const tapados = juegos().filter((j) => !jugados.has(j.id) && ps.some((p) => p.juego === j.id && p.autor !== st.yo));
+    let h = '<div class="hilo">';
+    if (tapados.length) {
+      h += '<p class="aviso">Los ' + esc(tapados.map((j) => j.nombre).join(', ')) + ' de los demás se ven cuando juegues el tuyo.</p>';
+    }
+    ps.forEach((p) => { h += p.tipo === 'mensaje' ? htmlMensaje(p) : htmlResultado(p); });
+    return h + '</div>';
+  }
+
+  function htmlCita(p) {
+    if (!p.cita) return '';
+    const c = Datos.posts().find((x) => x.id === p.cita);
+    if (!c) return '';
+    return '<div class="cita"><b>' + esc(c.autor) + '</b><span>' + esc(textoCita(c)) + '</span></div>';
+  }
+
+  function htmlMensaje(p) {
+    const mio = p.autor === st.yo;
+    return '<div class="msg' + (mio ? ' mio' : '') + (st.flash === p.id ? ' flash' : '') + '" id="p-' + p.id + '">' +
+      '<span class="av" style="background:' + colorDe(p.autor) + '">' + esc(p.autor[0]) + '</span>' +
+      '<div class="burbuja"><div class="quien">' + esc(p.autor) + '</div>' + htmlCita(p) + '<div>' + conMenciones(p.texto) + '</div></div>' +
+      '<button type="button" class="responder" data-acc="responder" data-id="' + p.id + '" aria-label="Responder a ' + esc(p.autor) + '" title="Responder">' + iconoResponder + '</button>' +
+      '</div>';
+  }
+
+  function htmlResultado(p) {
+    const mio = p.autor === st.yo;
+    const tapa = oculto(p);
+    const j = juegoDe(p.juego);
+    let pts = '';
+    if (p.puntaje != null) {
+      pts = tapa
+        ? '<span class="pts num tapado" aria-label="Puntaje oculto">000<small>/' + fmt(p.max) + '</small></span>'
+        : '<span class="pts num">' + fmt(p.puntaje) + '<small>/' + fmt(p.max) + '</small></span>';
+    }
+    const rango = p.juego === 'krillion' && p.puntaje != null && !tapa ? '<span class="rango">' + rangoKrillion(p.puntaje) + '</span>' : '';
+    const cuerpo = tapa
+      ? '<div class="res-txt gris">Se ve cuando juegues tu ' + esc(j ? j.nombre : 'juego') + '.</div>'
+      : '<div class="res-txt">' + esc(p.texto) + '</div>';
+
+    const reacs = Datos.reacciones(p.id);
+    const chips = EMOJIS.map((e) => {
+      const de = reacs.filter((r) => r.emoji === e);
+      const mia = de.some((r) => r.autor === st.yo);
+      if (!de.length && st.picker !== p.id) return '';
+      return '<button type="button" class="reac" data-acc="reaccionar" data-id="' + p.id + '" data-e="' + e + '" aria-pressed="' + mia + '">' + e + (de.length ? '<span class="num">' + de.length + '</span>' : '') + '</button>';
+    }).join('');
+    const mas = st.picker === p.id ? '' : '<button type="button" class="reac mas" data-acc="picker" data-id="' + p.id + '" aria-label="Reaccionar">+</button>';
+
+    return '<article class="res' + (mio ? ' mio' : '') + (st.flash === p.id ? ' flash' : '') + '" id="p-' + p.id + '">' +
+      '<div class="res-cab"><span class="av" style="background:' + colorDe(p.autor) + '">' + esc(p.autor[0]) + '</span>' +
+      '<span class="res-quien"><b>' + esc(p.autor) + '</b> <span class="gris">· ' + esc(etiquetaJuego(p)) + '</span></span>' + rango + pts + '</div>' +
+      cuerpo +
+      '<div class="res-pie">' + chips + mas + '<span class="esp"></span>' +
+      '<button type="button" class="responder" data-acc="responder" data-id="' + p.id + '" aria-label="Responder a ' + esc(p.autor) + '" title="Responder">' + iconoResponder + '</button></div>' +
+      '</article>';
+  }
+
+  function pintarRespuesta() {
+    const p = st.respondiendo && Datos.posts().find((x) => x.id === st.respondiendo);
+    $('#respuesta').hidden = !p;
+    if (!p) return;
+    $('#resp-quien').textContent = 'Respondiendo a ' + p.autor;
+    $('#resp-cita').textContent = textoCita(p);
+  }
+
+  // ---------- Stats ----------
+  function calcular() {
+    const res = Datos.posts().filter((p) => p.tipo === 'resultado' && p.juego && p.puntaje != null);
+    const grupos = {};
+    res.forEach((p) => { const k = p.dia + '|' + p.juego; (grupos[k] = grupos[k] || []).push(p); });
+    const gana = {};
+    Object.keys(grupos).forEach((k) => {
+      const mx = Math.max(...grupos[k].map((p) => p.puntaje));
+      gana[k] = new Set(grupos[k].filter((p) => p.puntaje === mx).map((p) => p.autor));
+    });
+    const mes = hoy().slice(0, 7);
+    const pts = {};
+    miembros().forEach((m) => { pts[m.nombre] = 0; });
+    res.filter((p) => p.dia.startsWith(mes)).forEach((p) => {
+      pts[p.autor] = (pts[p.autor] || 0) + 1 + (gana[p.dia + '|' + p.juego].has(p.autor) ? 3 : 0);
+    });
+    return { res, grupos, gana, pts, mes };
+  }
+
+  function vistaStats() {
+    const { grupos, gana, pts, mes } = calcular();
+    const nombreMes = new Intl.DateTimeFormat('es-CL', { timeZone: 'America/Santiago', month: 'long' }).format(new Date());
+    const tabla = Object.entries(pts).sort((a, b) => b[1] - a[1]);
+    const mios = pts[st.yo] || 0;
+    const maxP = Math.max(1, ...tabla.map((x) => x[1]));
+    let titulo = 'Sin puntos aún';
+    let sub = '';
+    if (tabla.some((x) => x[1] > 0)) {
+      const pos = 1 + tabla.filter((x) => x[1] > mios).length;
+      titulo = 'Vas ' + pos + 'º';
+      if (pos === 1) {
+        const seg = tabla.find((x) => x[0] !== st.yo);
+        if (seg && mios > seg[1]) sub = 'le sacas ' + (mios - seg[1]) + ' a ' + seg[0];
+        else if (seg && mios === seg[1]) sub = 'empatado con ' + seg[0];
+      } else {
+        const arriba = tabla.filter((x) => x[1] > mios).pop();
+        sub = 'a ' + (arriba[1] - mios) + ' puntos de ' + arriba[0];
+      }
+    }
+    let h = '<div class="stats"><div class="tarjeta"><div class="torneo-cab"><div><span class="etq">Torneo de ' + esc(nombreMes) + '</span><span class="grande">' + titulo + '</span></div><span class="gris num">' + esc(sub) + '</span></div><div class="barras">';
+    tabla.forEach(([n, p]) => {
+      h += '<div class="barra' + (n === st.yo ? ' yo' : '') + '" title="' + esc(n) + ': ' + p + ' puntos"><span class="n">' + esc(n === st.yo ? 'Tú' : n) + '</span><div class="b"><i style="width:' + Math.round((p / maxP) * 88) + '%"></i><span class="num">' + p + '</span></div></div>';
+    });
+    h += '</div></div>';
+
+    // Hoy, una tarjeta por juego
+    const jugados = jugadosHoy(st.yo);
+    const total = miembros().length;
+    h += '<h2>Hoy</h2><div class="grilla3">';
+    juegos().filter((j) => j.base || grupos[hoy() + '|' + j.id]).forEach((j) => {
+      const g = grupos[hoy() + '|' + j.id] || [];
+      const tapa = !jugados.has(j.id);
+      h += '<div class="mini"><span class="etq">' + esc(j.nombre) + '</span>';
+      if (!g.length) {
+        h += '<span class="chico">Nadie todavía</span>';
+      } else {
+        const top = g.reduce((a, b) => (b.puntaje > a.puntaje ? b : a));
+        const ganadores = [...gana[hoy() + '|' + j.id]];
+        const quien = ganadores.length > 1 ? 'Empate' : ganadores[0];
+        h += '<span class="quien' + (tapa ? ' tapado' : '') + '">' + esc(tapa ? 'Oculto' : quien === st.yo ? 'Tú' : quien) + '</span>';
+        h += '<span class="num' + (tapa ? ' tapado' : '') + '">' + (tapa ? '000' : fmt(top.puntaje)) + '<span class="gris">/' + fmt(top.max) + '</span></span>';
+        if (j.id === 'krillion' && !tapa) h += '<span class="rg">' + rangoKrillion(top.puntaje) + '</span>';
+      }
+      h += '<span class="chico">' + g.length + ' de ' + total + ' jugaron</span></div>';
+    });
+    h += '</div>';
+    if (juegos().some((j) => !jugados.has(j.id) && (grupos[hoy() + '|' + j.id] || []).length)) {
+      h += '<p class="nota">Lo tapado se ve cuando juegues ese juego.</p>';
+    }
+
+    // Tú este mes
+    const misDias = new Set(Datos.posts().filter((p) => p.tipo === 'resultado' && p.autor === st.yo).map((p) => p.dia));
+    let racha = 0;
+    const d = new Date();
+    if (!misDias.has(fechaCL(d))) d.setDate(d.getDate() - 1);
+    while (misDias.has(fechaCL(d))) { racha++; d.setDate(d.getDate() - 1); }
+    const jugadosMes = [...misDias].filter((x) => x.startsWith(mes)).length;
+    const ganadosMes = new Set(Object.keys(gana).filter((k) => k.startsWith(mes) && gana[k].has(st.yo)).map((k) => k.split('|')[0])).size;
+    h += '<h2>Tú este mes</h2><div class="grilla3">' +
+      '<div class="mini"><span class="grande num">' + racha + '</span><span class="chico">días de racha</span></div>' +
+      '<div class="mini"><span class="grande num">' + ganadosMes + '</span><span class="chico">días ganados</span></div>' +
+      '<div class="mini"><span class="grande num">' + jugadosMes + '</span><span class="chico">días jugados</span></div></div>';
+    h += '<p class="nota">Puntos del torneo: 3 al que gana el día en cada juego y 1 por jugar.</p></div>';
+    return h;
+  }
+
+  // ---------- Juegos ----------
+  function vistaJuegos() {
+    let h = '<div class="juegos"><section><h2>Juegos del grupo</h2><div class="lista">';
+    juegos().forEach((j) => {
+      h += '<div class="fila"><span class="t">' + esc(j.nombre) + '</span>' + (j.base ? '<span class="chip lee">Lee el puntaje</span>' : '<span class="chip texto">Se publica como texto</span>') + '</div>';
+    });
+    h += '</div></section>';
+    h += '<section><h2>Agregar un juego</h2><form class="form-juego" id="form-juego">' +
+      '<label class="campo">Nombre<input name="nombre" type="text" placeholder="Nombre del juego" required maxlength="30"></label>' +
+      '<label class="campo">Link del juego<input name="url" type="url" placeholder="https://" required></label>' +
+      '<button type="submit" class="btn-azul">Agregar juego</button></form></section>';
+    h += '<section><h2>Notificaciones</h2><div class="lista">';
+    NOTIFS.forEach(([k, label]) => {
+      h += '<div class="fila"><span class="t">' + esc(label) + '</span><button type="button" class="interruptor" data-acc="notif" data-k="' + k + '" aria-pressed="' + !!st.notif[k] + '" aria-label="' + esc(label) + '"></button></div>';
+    });
+    h += '</div><p class="nota" style="margin-top:6px" id="nota-avisos">' + esc(notaAvisos()) + '</p>';
+    if (pushPosible() && Notification.permission === 'default' && Datos.sb) {
+      h += '<button type="button" class="btn-azul" style="margin-top:8px" data-acc="activar-avisos">Activar avisos en este aparato</button>';
+    }
+    h += '</section>';
+    h += '<section><h2>Tú</h2><div class="lista"><div class="fila"><span class="t">Entras como <b>' + esc(st.yo) + '</b></span><button type="button" class="btn-link" data-acc="cambiar-nombre">Cambiar</button></div></div></section>';
+    return h + '</div>';
+  }
+
+  // ---------- Notificaciones (web push) ----------
+  // Llave pública del servidor de avisos (la privada vive solo en Supabase y en Accesos/)
+  const VAPID_PUBLICA = 'BC8sYxzSbH-Mifejfl1p_oPNHzgNp-CUK933A_FmyJDFZwUxSMQU2mT0jqAM6H5H7Cl1aM5aiiNP9JZVJAJm_uc';
+  const pushPosible = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const esIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const instalada = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+  function notaAvisos() {
+    if (!pushPosible()) return esIOS && !instalada
+      ? 'En iPhone, los avisos llegan solo con la app agregada a la pantalla de inicio (Compartir → Agregar a inicio).'
+      : 'Este navegador no recibe avisos.';
+    if (Notification.permission === 'denied') return 'Bloqueaste los avisos de esta app. Se activan en los ajustes del navegador.';
+    if (Notification.permission === 'default') return 'Para recibirlos, actívalos en este aparato.';
+    return st.avisosError || 'Llegan a este teléfono o computador.';
+  }
+
+  const aClave = (b64) => {
+    const s = atob((b64 + '='.repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(s, (c) => c.charCodeAt(0));
+  };
+
+  // Deja la suscripción de este aparato igual a los interruptores. pedir = true solo tras un toque.
+  async function sincronizarAvisos(pedir) {
+    if (!pushPosible() || !Datos.sb || !st.yo) return;
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      const alguna = NOTIFS.some(([k]) => st.notif[k]);
+      if (!alguna) {
+        if (sub) { await Datos.sb.rpc('yj_desuscribir', { p_endpoint: sub.endpoint }); await sub.unsubscribe(); }
+        return;
+      }
+      if (!sub) {
+        if (Notification.permission !== 'granted') {
+          if (!pedir) return;
+          if ((await Notification.requestPermission()) !== 'granted') { pintarNota(); return; }
+        }
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: aClave(VAPID_PUBLICA) });
+      }
+      const j = sub.toJSON();
+      const { error } = await Datos.sb.rpc('yj_suscribir', {
+        p_endpoint: j.endpoint, p_autor: st.yo, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth,
+        p_men: !!st.notif.men, p_rem: !!st.notif.rem, p_msg: !!st.notif.msg,
+      });
+      st.avisosError = error ? 'No se pudieron guardar los avisos. Prueba de nuevo.' : '';
+    } catch (e) {
+      st.avisosError = 'No se pudieron activar los avisos en este aparato.';
+    }
+    pintarNota();
+  }
+  function pintarNota() { const n = $('#nota-avisos'); if (n) n.textContent = notaAvisos(); }
+
+  // ---------- Acciones ----------
+  let tToast;
+  function avisar(t) {
+    const el = $('#toast');
+    el.textContent = t;
+    el.hidden = false;
+    clearTimeout(tToast);
+    tToast = setTimeout(() => { el.hidden = true; }, 2600);
+  }
+
+  function publicarResultado(texto) {
+    texto = (texto || '').trim();
+    if (!texto) { abrirPegar(); return; }
+    if (!st.yo) { st.pendiente = texto; pedirNombre(); return; }
+    const r = leerResultado(texto, juegos());
+    const j = juegoDe(r.juego);
+    if (j && jugadosHoy(st.yo).has(j.id)) { avisar('Ya anotaste tu ' + j.nombre + ' de hoy'); return; }
+    Datos.publicar({ tipo: 'resultado', dia: hoy(), autor: st.yo, juego: r.juego, numero: r.numero, puntaje: r.puntaje, max: r.max, rondas: r.rondas || null, texto });
+    st.tab = 'hoy';
+    st.abierto = null;
+    $('#volver').hidden = true;
+    st.irAbajo = true;
+    pintar();
+    if (j && r.puntaje != null) avisar(j.nombre + ' ' + fmt(r.puntaje) + ' anotado.' + (postsHoy().some((p) => p.juego === j.id && p.autor !== st.yo) ? ' Ya ves los de todos.' : ''));
+    else avisar('No reconocí el puntaje: quedó publicado como texto.');
+  }
+
+  async function pegarDelPortapapeles() {
+    try {
+      const t = await navigator.clipboard.readText();
+      if (t && t.trim()) { publicarResultado(t); return; }
+    } catch (e) { /* sin permiso o sin soporte: se pega a mano */ }
+    abrirPegar();
+  }
+
+  function abrirPegar() {
+    $('#txt-pegar').value = '';
+    $('#dlg-pegar').showModal();
+    $('#txt-pegar').focus();
+  }
+
+  function pedirNombre() {
+    const lista = miembros();
+    $('#lista-miembros').innerHTML = lista.map((m) => '<button type="button" data-nombre="' + esc(m.nombre) + '"><span class="av" style="background:' + colorDe(m.nombre) + '">' + esc(m.nombre[0]) + '</span>' + esc(m.nombre) + '</button>').join('');
+    $('#lista-miembros').hidden = !lista.length;
+    $('#campo-codigo').hidden = Datos.tieneGrupo;
+    $('#codigo-grupo').required = !Datos.tieneGrupo;
+    $('#nombre-nuevo').value = '';
+    if (!$('#dlg-nombre').open) $('#dlg-nombre').showModal();
+  }
+
+  function entrarComo(nombre) {
+    nombre = nombre.trim().replace(/\s+/g, ' ');
+    if (!nombre) return;
+    st.yo = nombre;
+    localStorage.setItem('yj-yo', nombre);
+    Datos.agregarMiembro(nombre);
+    $('#dlg-nombre').close();
+    sincronizarAvisos(false);
+    pintar();
+    if (st.pendiente) { const t = st.pendiente; st.pendiente = null; publicarResultado(t); }
+  }
+
+  function irAMencion() {
+    const p = menPendientes()[0];
+    if (!p) return;
+    st.vistas.add(p.id);
+    localStorage.setItem('yj-menciones-vistas', JSON.stringify([...st.vistas]));
+    st.tab = 'hoy';
+    st.flash = p.id;
+    pintar();
+    const el = document.getElementById('p-' + p.id);
+    const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (el) el.scrollIntoView({ behavior: quieto ? 'auto' : 'smooth', block: 'center' });
+    setTimeout(() => { st.flash = null; pintar(); }, 1600);
+  }
+
+  function pintarSugerencias() {
+    const v = $('#mensaje').value;
+    const m = v.match(/@([^@\s]*)$/);
+    const caja = $('#sugerencias');
+    if (!m) { caja.hidden = true; return; }
+    const lista = miembros().map((x) => x.nombre).filter((n) => n !== st.yo && n.toLowerCase().startsWith(m[1].toLowerCase()));
+    if (!lista.length) { caja.hidden = true; return; }
+    caja.innerHTML = lista.map((n) => '<button type="button" data-nombre="' + esc(n) + '"><span class="av" style="background:' + colorDe(n) + '">' + esc(n[0]) + '</span>' + esc(n) + '</button>').join('');
+    caja.hidden = false;
+  }
+
+  // ---------- Eventos ----------
+  document.querySelectorAll('.nav button[data-tab]').forEach((b) => b.addEventListener('click', () => {
+    st.tab = b.dataset.tab;
+    st.irAbajo = st.tab === 'hoy';
+    pintar();
+  }));
+  $('#pegar').addEventListener('click', pegarDelPortapapeles);
+  $('#fab-mencion').addEventListener('click', irAMencion);
+
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-acc]');
+    if (!b) return;
+    const id = b.dataset.id;
+    switch (b.dataset.acc) {
+      case 'abrir': {
+        const j = juegoDe(id);
+        if (!j) return;
+        st.abierto = j.id;
+        window.open(j.url, '_blank', 'noopener');
+        break;
+      }
+      case 'responder':
+        st.respondiendo = id;
+        pintarRespuesta();
+        $('#mensaje').focus();
+        break;
+      case 'picker':
+        st.picker = id;
+        pintar();
+        break;
+      case 'reaccionar':
+        st.picker = null;
+        Datos.reaccionar(id, st.yo, b.dataset.e);
+        break;
+      case 'notif':
+        st.notif[b.dataset.k] = !st.notif[b.dataset.k];
+        localStorage.setItem('yj-notif', JSON.stringify(st.notif));
+        b.setAttribute('aria-pressed', String(st.notif[b.dataset.k]));
+        sincronizarAvisos(true);
+        break;
+      case 'activar-avisos':
+        sincronizarAvisos(true).then(pintar);
+        break;
+      case 'cambiar-nombre':
+        pedirNombre();
+        break;
+    }
+  });
+
+  document.addEventListener('submit', (e) => {
+    if (e.target.id !== 'form-juego') return;
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const nombre = String(f.get('nombre')).trim();
+    const url = String(f.get('url')).trim();
+    if (!nombre || !url) return;
+    Datos.agregarJuego(nombre, url);
+    avisar(nombre + ' agregado.');
+  });
+
+  $('#composer').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const t = $('#mensaje').value.trim();
+    if (!t || !st.yo) return;
+    Datos.publicar({ tipo: 'mensaje', dia: hoy(), autor: st.yo, texto: t, cita: st.respondiendo, menciones: mencionesDe(t) });
+    $('#mensaje').value = '';
+    st.respondiendo = null;
+    $('#sugerencias').hidden = true;
+    st.irAbajo = true;
+    pintar();
+  });
+  $('#mensaje').addEventListener('input', pintarSugerencias);
+  $('#sugerencias').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-nombre]');
+    if (!b) return;
+    const inp = $('#mensaje');
+    inp.value = inp.value.replace(/@[^@\s]*$/, '@' + b.dataset.nombre + ' ');
+    $('#sugerencias').hidden = true;
+    inp.focus();
+  });
+  $('#resp-cancelar').addEventListener('click', () => { st.respondiendo = null; pintarRespuesta(); });
+
+  // Pegar un resultado con Ctrl+V en cualquier parte que no sea un campo de texto
+  document.addEventListener('paste', (e) => {
+    if (e.target.closest && e.target.closest('input, textarea')) return;
+    const t = e.clipboardData && e.clipboardData.getData('text');
+    if (t) { e.preventDefault(); publicarResultado(t); }
+  });
+
+  $('#form-pegar').addEventListener('submit', () => {
+    const t = $('#txt-pegar').value;
+    setTimeout(() => publicarResultado(t), 0);
+  });
+  $('#pegar-cancelar').addEventListener('click', () => $('#dlg-pegar').close());
+
+  $('#form-nombre').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!Datos.tieneGrupo) {
+      // sin código no hay grupo: se guarda y se parte de nuevo, ya conectado
+      const c = $('#codigo-grupo').value.trim().replace(/^.*[?&]g=/, '').replace(/&.*$/, '');
+      if (!c) return;
+      localStorage.setItem('yj-grupo', c);
+      const n = $('#nombre-nuevo').value.trim().replace(/\s+/g, ' ');
+      if (n) localStorage.setItem('yj-yo', n);
+      location.reload();
+      return;
+    }
+    entrarComo($('#nombre-nuevo').value);
+  });
+  $('#lista-miembros').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-nombre]');
+    if (b) entrarComo(b.dataset.nombre);
+  });
+  $('#dlg-nombre').addEventListener('cancel', (e) => { if (!st.yo) e.preventDefault(); });
+
+  // Al volver del juego, ofrecer pegar el resultado
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !st.abierto) return;
+    const j = juegoDe(st.abierto);
+    if (!j || jugadosHoy(st.yo).has(j.id)) { st.abierto = null; return; }
+    $('#volver-txt').textContent = '¿Terminaste ' + j.nombre + '?';
+    $('#volver').hidden = false;
+  });
+  $('#volver-pegar').addEventListener('click', pegarDelPortapapeles);
+  $('#volver-cerrar').addEventListener('click', () => { $('#volver').hidden = true; st.abierto = null; });
+
+  Datos.alCambiar(pintar);
+
+  // Resultado que llega por el menú Compartir de Android (share_target del manifest)
+  const q = new URLSearchParams(location.search);
+  const compartido = ['title', 'text', 'url'].map((k) => q.get(k)).filter(Boolean).join('\n');
+  if (compartido) history.replaceState(null, '', location.pathname);
+
+  Datos.alFallar(avisar);
+  st.irAbajo = true;
+  pintar();
+  if (!Datos.tieneGrupo) { st.pendiente = compartido || null; pedirNombre(); }
+  else Datos.listo.then(() => {
+    st.cargando = false;
+    st.irAbajo = true;
+    pintar();
+    // si tu nombre no está en el grupo (por ejemplo, se borró), se vuelve a guardar
+    if (st.yo && Datos.conectado && !miembros().some((m) => m.nombre === st.yo)) Datos.agregarMiembro(st.yo);
+    if (!st.yo) { st.pendiente = compartido || null; pedirNombre(); }
+    else if (compartido) publicarResultado(compartido);
+    sincronizarAvisos(false);
+  });
+
+  // A medianoche cambia el día del hilo
+  let diaActual = hoy();
+  setInterval(() => { if (hoy() !== diaActual) { diaActual = hoy(); pintar(); } }, 60000);
+
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();

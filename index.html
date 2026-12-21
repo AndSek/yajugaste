@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#F7F7F8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="¿Ya jugaste?">
+<title>¿Ya jugaste?</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icono.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icono-180.png">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="app">
+  <header class="cab"><h1 id="titulo">¿Ya jugaste?</h1></header>
+
+  <div id="jugar" class="jugar"></div>
+
+  <main id="vista" class="vista"></main>
+
+  <div id="volver" class="volver" hidden>
+    <span id="volver-txt"></span>
+    <button type="button" class="btn-azul" id="volver-pegar">Pegar resultado</button>
+    <button type="button" class="x" id="volver-cerrar" aria-label="Cerrar aviso">×</button>
+  </div>
+
+  <div id="sugerencias" class="sugerencias" hidden></div>
+
+  <div id="respuesta" class="respuesta" hidden>
+    <div class="resp-caja">
+      <div class="resp-txt">
+        <div class="resp-quien" id="resp-quien"></div>
+        <div class="resp-cita" id="resp-cita"></div>
+      </div>
+      <button type="button" class="x" id="resp-cancelar" aria-label="Cancelar respuesta">×</button>
+    </div>
+  </div>
+
+  <form id="composer" class="composer" autocomplete="off">
+    <input id="mensaje" type="text" aria-label="Mensaje" placeholder="Mensaje" enterkeyhint="send">
+    <button type="submit" class="enviar" aria-label="Enviar mensaje">
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l16-8-6 16-3-7z"/></svg>
+    </button>
+  </form>
+
+  <nav class="nav">
+    <button type="button" data-tab="hoy" aria-pressed="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+      <span>Hoy</span>
+    </button>
+    <button type="button" data-tab="stats" aria-pressed="false">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20V11M12 20V5M18 20v-6"/></svg>
+      <span>Stats</span>
+    </button>
+    <button type="button" data-tab="juegos" aria-pressed="false">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h6v6H5zM13 5h6v6h-6zM5 13h6v6H5zM16 13v6M13 16h6"/></svg>
+      <span>Juegos</span>
+    </button>
+    <div class="nav-pegar">
+      <button type="button" id="pegar" class="pegar" aria-label="Pegar resultado" title="Pegar resultado">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v3H9zM7 4.5H5.5v16h13v-16H17M12 10v7M9 14l3 3 3-3"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <button type="button" id="fab-mencion" class="fab-mencion" hidden aria-label="Te etiquetaron: ir al mensaje">
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 12a4 4 0 1 1-4-4 4 4 0 0 1 4 4zm0 0v1.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-3.5 7.1"/></svg>
+    <span class="num" id="fab-n">1</span>
+  </button>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+</div>
+
+<dialog id="dlg-pegar" class="dlg">
+  <form method="dialog" id="form-pegar">
+    <h2>Pega tu resultado</h2>
+    <p class="gris">Copia el resultado en el juego y pégalo aquí.</p>
+    <textarea id="txt-pegar" rows="7" aria-label="Resultado copiado del juego"></textarea>
+    <div class="dlg-botones">
+      <button type="button" class="btn-gris" id="pegar-cancelar">Cancelar</button>
+      <button type="submit" class="btn-azul">Publicar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-nombre" class="dlg">
+  <form id="form-nombre">
+    <h2>¿Quién eres?</h2>
+    <p class="gris">Se elige una vez. Sin cuentas ni claves.</p>
+    <label class="campo" id="campo-codigo" hidden>Código del grupo (viene en el link del grupo)
+      <input id="codigo-grupo" type="text" maxlength="40" autocapitalize="off" autocomplete="off" spellcheck="false">
+    </label>
+    <div id="lista-miembros" class="lista-miembros"></div>
+    <label class="campo">Si no estás en la lista, escribe tu nombre
+      <input id="nombre-nuevo" type="text" maxlength="20" autocapitalize="words">
+    </label>
+    <div class="dlg-botones">
+      <button type="submit" class="btn-azul">Entrar</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="lectores.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"></script>
+<script src="datos.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
