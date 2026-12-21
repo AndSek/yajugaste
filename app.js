@@ -806,6 +806,11 @@
     if (!st.yo) { st.pendiente = texto; pedirNombre(); return; }
     const r = leerResultado(texto, juegos());
     const j = juegoDe(r.juego);
+    // Si no es un resultado de un juego conocido, no se publica (Andro, 2026-12-21: "que salga error mejor que un chat")
+    if (!j || r.puntaje == null) {
+      avisar('Eso no es un resultado de ' + juegos().map((x) => x.nombre).join(', ').replace(/, ([^,]*)$/, ' o $1') + '. No se publicó.');
+      return;
+    }
     const dia = diaDelResultado(r);
     if (j && Datos.posts().some((p) => p.tipo === 'resultado' && p.autor === st.yo && p.juego === j.id && p.dia === dia)) { avisar('Ya anotaste tu ' + j.nombre + (r.numero != null ? ' #' + r.numero : ' de hoy')); return; }
     Datos.publicar({ tipo: 'resultado', dia, autor: st.yo, juego: r.juego, numero: r.numero, puntaje: r.puntaje, max: r.max, rondas: r.rondas || null, texto });
@@ -814,8 +819,7 @@
     $('#volver').hidden = true;
     st.irAbajo = true;
     pintar();
-    if (j && r.puntaje != null) avisar(j.nombre + ' ' + fmt(r.puntaje) + ' anotado.' + (postsHoy().some((p) => p.juego === j.id && p.autor !== st.yo) ? ' Ya ves los de todos.' : ''));
-    else avisar('No reconocí el puntaje: quedó publicado como texto.');
+    avisar(j.nombre + ' ' + fmt(r.puntaje) + ' anotado.' + (postsHoy().some((p) => p.juego === j.id && p.autor !== st.yo) ? ' Ya ves los de todos.' : ''));
   }
 
   async function pegarDelPortapapeles() {
