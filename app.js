@@ -387,6 +387,37 @@
     $('#resp-cita').textContent = textoCita(p);
   }
 
+  // Resultados de hoy de un juego: se abre tocando su tarjeta en Stats (Andro, 2026-12-21)
+  function verJuegoHoy(id) {
+    const j = juegoDe(id);
+    if (!j) return;
+    const dia = diaJuego(id);
+    const res = Datos.posts().filter((p) => p.tipo === 'resultado' && p.juego === id && p.dia === dia && p.puntaje != null)
+      .sort((a, b) => b.puntaje - a.puntaje || a.ts - b.ts);
+    const tapa = !jugadosHoy(st.yo).has(id);
+    const num = res.find((p) => p.numero) ? ' #' + res.find((p) => p.numero).numero : '';
+    let h = '<h2>' + esc(j.nombre) + num + '</h2><p class="gris">' + (res.length ? res.length + ' de ' + miembros().length + ' jugaron hoy' : 'Nadie ha jugado todavía') + '</p>';
+    if (tapa && res.length) h += '<p class="gris">Los puntajes se ven cuando lo juegues.</p>';
+    h += '<div class="ranking">';
+    let lugar = 0, prev = null;
+    res.forEach((p, k) => {
+      if (p.puntaje !== prev) { lugar = k + 1; prev = p.puntaje; }
+      h += '<div class="rk-fila' + (p.autor === st.yo ? ' yo' : '') + '"><span class="rk-l num">' + (tapa ? '' : lugar) + '</span>' + av(p.autor) +
+        '<span class="rk-n">' + esc(p.autor === st.yo ? 'Tú' : p.autor) + '</span>' +
+        (tapa ? '<span class="rk-p">Oculto</span>' :
+          (j.id === 'krillion' ? '<span class="rk-r">' + rangoKrillion(p.puntaje) + '</span>' : '') +
+          '<b class="rk-p num">' + fmt(p.puntaje) + '<span class="gris">/' + fmt(p.max) + '</span></b>') + '</div>';
+    });
+    const faltan = miembros().map((m) => m.nombre).filter((n) => !res.some((p) => p.autor === n));
+    faltan.forEach((n) => {
+      h += '<div class="rk-fila falta"><span class="rk-l"></span>' + av(n) + '<span class="rk-n">' + esc(n === st.yo ? 'Tú' : n) + '</span><span class="rk-p">Falta</span></div>';
+    });
+    h += '</div><div class="dlg-botones"><button type="button" class="btn-gris" id="juego-cerrar">Cerrar</button></div>';
+    $('#ver-juego').innerHTML = h;
+    $('#juego-cerrar').onclick = () => $('#dlg-juego').close();
+    $('#dlg-juego').showModal();
+  }
+
   // ---------- Stats ----------
   function calcular() {
     const res = Datos.posts().filter((p) => p.tipo === 'resultado' && p.juego && p.puntaje != null);
@@ -470,7 +501,7 @@
       const g = grupos[diaJuego(j.id) + '|' + j.id] || [];
       const tapa = !jugados.has(j.id);
       const ico = j.icono ? '<img class="mini-ico" src="' + esc(j.icono) + '" alt="">' : '<span class="mini-ico letra" style="background:' + COLORES[3 % COLORES.length] + '">' + esc(j.nombre[0]) + '</span>';
-      h += '<div class="mini' + (g.length ? '' : ' vacio-j') + '">' + ico + '<span class="etq">' + esc(j.nombre) + '</span>';
+      h += '<button type="button" class="mini' + (g.length ? '' : ' vacio-j') + '" data-acc="verjuego" data-id="' + esc(j.id) + '" aria-label="Ver los resultados de hoy de ' + esc(j.nombre) + '">' + ico + '<span class="etq">' + esc(j.nombre) + '</span>';
       if (!g.length) {
         h += '<span class="chico">Nadie todavía</span>';
       } else {
@@ -481,7 +512,7 @@
         h += '<span class="num' + (tapa ? ' tapado' : '') + '">' + (tapa ? '000' : fmt(top.puntaje)) + '<span class="gris">/' + fmt(top.max) + '</span></span>';
         if (j.id === 'krillion' && !tapa) h += '<span class="rg">' + rangoKrillion(top.puntaje) + '</span>';
       }
-      h += '<span class="chico">' + g.length + ' de ' + total + ' jugaron</span></div>';
+      h += '<span class="chico">' + g.length + ' de ' + total + ' jugaron</span></button>';
     });
     h += '</div>';
     if (juegos().some((j) => !jugados.has(j.id) && (grupos[diaJuego(j.id) + '|' + j.id] || []).length)) {
@@ -834,6 +865,9 @@
         window.open(j.url, '_blank', 'noopener');
         break;
       }
+      case 'verjuego':
+        verJuegoHoy(id);
+        break;
       case 'responder':
         responderA(id);
         break;

@@ -192,7 +192,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .barra.yo .b i { background: var(--azul); }
 .barra .b span { font-weight: 600; }
 .grilla3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.mini { background: #fff; border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mini { background: #fff; border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; border: 0; font: inherit; color: inherit; text-align: left; align-items: stretch; cursor: pointer; transition: transform 160ms var(--suave); }
+.mini:active { transform: scale(0.97); }
 .mini .etq { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--gris); }
 .mini .quien { font-size: 17px; line-height: 22px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mini .chico { font-size: 12px; line-height: 16px; color: var(--gris); }
@@ -396,3 +397,17 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 @media (hover: none) and (pointer: coarse) {
   .responder { display: none; }
 }
+
+/* Resultados de hoy de un juego (se abre desde Stats) */
+.ranking { display: flex; flex-direction: column; margin-top: 4px; max-height: 60vh; overflow-y: auto; }
+.rk-fila { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid rgba(28, 31, 58, 0.08); font-size: 15px; line-height: 20px; }
+.rk-fila:first-child { border-top: 0; }
+.rk-fila.yo .rk-n { font-weight: 700; }
+.rk-fila.falta { color: var(--gris); }
+.rk-fila.falta .av { opacity: .5; }
+.rk-l { width: 18px; text-align: right; color: var(--gris); font-size: 13px; }
+.rk-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-r { font-size: 12px; font-weight: 600; color: var(--azul); }
+.rk-p { font-size: 13px; color: var(--gris); }
+b.rk-p { font-size: 15px; color: var(--tinta); }
+.rk-fila .av { width: 26px; height: 26px; font-size: 12px; }
