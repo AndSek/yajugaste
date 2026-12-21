@@ -145,7 +145,7 @@
   function htmlMensaje(p) {
     const mio = p.autor === st.yo;
     return '<div class="msg' + (mio ? ' mio' : '') + (st.flash === p.id ? ' flash' : '') + '" id="p-' + p.id + '">' +
-      '<span class="av" style="background:' + colorDe(p.autor) + '">' + esc(p.autor[0]) + '</span>' +
+      av(p.autor) +
       '<div class="burbuja"><div class="quien">' + esc(p.autor) + '</div>' + htmlCita(p) + '<div>' + conMenciones(p.texto) + '</div></div>' +
       '<button type="button" class="responder" data-acc="responder" data-id="' + p.id + '" aria-label="Responder a ' + esc(p.autor) + '" title="Responder">' + iconoResponder + '</button>' +
       '</div>';
@@ -176,7 +176,7 @@
     const mas = '';
 
     return '<article class="res' + (mio ? ' mio' : '') + (st.flash === p.id ? ' flash' : '') + '" id="p-' + p.id + '">' +
-      '<div class="res-cab"><span class="av" style="background:' + colorDe(p.autor) + '">' + esc(p.autor[0]) + '</span>' +
+      '<div class="res-cab">' + av(p.autor) +
       '<span class="res-quien"><b>' + esc(p.autor) + '</b> <span class="gris">· ' + esc(etiquetaJuego(p)) + '</span></span>' + rango + pts + '</div>' +
       cuerpo +
       '<div class="res-pie">' + chips + mas + '<span class="esp"></span>' +
@@ -298,7 +298,9 @@
       h += '<button type="button" class="btn-azul" style="margin-top:8px" data-acc="activar-avisos">Activar avisos en este aparato</button>';
     }
     h += '</section>';
-    h += '<section><h2>Tú</h2><div class="lista"><div class="fila"><span class="t">Entras como <b>' + esc(st.yo) + '</b></span><button type="button" class="btn-link" data-acc="cambiar-nombre">Cambiar</button></div></div></section>';
+    h += '<section><h2>Tú</h2><div class="lista">' +
+      '<div class="fila"><span class="t tu-foto">' + av(st.yo, true) + '<span>Tu foto</span></span><button type="button" class="btn-link" data-acc="foto">' + (Datos.fotoDe(st.yo) ? 'Cambiar' : 'Agregar') + '</button></div>' +
+      '<div class="fila"><span class="t">Entras como <b>' + esc(st.yo) + '</b></span><button type="button" class="btn-link" data-acc="cambiar-nombre">Cambiar</button></div></div></section>';
     return h + '</div>';
   }
 
@@ -454,6 +456,40 @@
   $('#dlg-bienvenida').addEventListener('cancel', (e) => e.preventDefault());
   function pintarNota() { const n = $('#nota-avisos'); if (n) n.textContent = notaAvisos(); }
 
+  // ---------- Fotos de perfil ----------
+  // Avatar: la foto si la persona subió una; si no, su inicial en su color
+  function av(nombre, grande) {
+    const f = Datos.fotoDe(nombre);
+    const c = 'av' + (grande ? ' grande' : '');
+    return f ? '<img class="' + c + '" src="' + esc(f) + '" alt="">'
+      : '<span class="' + c + '" style="background:' + colorDe(nombre) + '">' + esc(nombre[0]) + '</span>';
+  }
+  // Recorta al centro, achica a 128×128 y la guarda como JPEG (unos 5 KB)
+  function achicarFoto(archivo) {
+    return new Promise((ok, no) => {
+      const url = URL.createObjectURL(archivo);
+      const img = new Image();
+      img.onload = () => {
+        const lado = Math.min(img.naturalWidth, img.naturalHeight);
+        const cv = document.createElement('canvas');
+        cv.width = cv.height = 128;
+        cv.getContext('2d').drawImage(img, (img.naturalWidth - lado) / 2, (img.naturalHeight - lado) / 2, lado, lado, 0, 0, 128, 128);
+        URL.revokeObjectURL(url);
+        ok(cv.toDataURL('image/jpeg', 0.8));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); no(new Error('no es una imagen')); };
+      img.src = url;
+    });
+  }
+  $('#archivo-foto').addEventListener('change', async (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f || !st.yo) return;
+    try {
+      const foto = await achicarFoto(f);
+      if (await Datos.cambiarFoto(st.yo, foto)) avisar('Foto guardada.');
+    } catch (x) { avisar('No pude abrir esa imagen.'); }
+  });
+
   // ---------- Acciones ----------
   let tToast;
   function avisar(t) {
@@ -497,7 +533,7 @@
 
   function pedirNombre() {
     const lista = miembros();
-    $('#lista-miembros').innerHTML = lista.map((m) => '<button type="button" data-nombre="' + esc(m.nombre) + '"><span class="av" style="background:' + colorDe(m.nombre) + '">' + esc(m.nombre[0]) + '</span>' + esc(m.nombre) + '</button>').join('');
+    $('#lista-miembros').innerHTML = lista.map((m) => '<button type="button" data-nombre="' + esc(m.nombre) + '">' + av(m.nombre) + esc(m.nombre) + '</button>').join('');
     $('#lista-miembros').hidden = !lista.length;
     $('#campo-codigo').hidden = Datos.tieneGrupo;
     $('#codigo-grupo').required = !Datos.tieneGrupo;
@@ -539,7 +575,7 @@
     if (!m) { caja.hidden = true; return; }
     const lista = miembros().map((x) => x.nombre).filter((n) => n !== st.yo && n.toLowerCase().startsWith(m[1].toLowerCase()));
     if (!lista.length) { caja.hidden = true; return; }
-    caja.innerHTML = lista.map((n) => '<button type="button" data-nombre="' + esc(n) + '"><span class="av" style="background:' + colorDe(n) + '">' + esc(n[0]) + '</span>' + esc(n) + '</button>').join('');
+    caja.innerHTML = lista.map((n) => '<button type="button" data-nombre="' + esc(n) + '">' + av(n) + esc(n) + '</button>').join('');
     caja.hidden = false;
   }
 
@@ -588,6 +624,10 @@
         break;
       case 'activar-avisos':
         sincronizarAvisos(true).then(pintar);
+        break;
+      case 'foto':
+        $('#archivo-foto').value = '';
+        $('#archivo-foto').click();
         break;
       case 'cambiar-nombre':
         pedirNombre();

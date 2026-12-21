@@ -54,6 +54,7 @@ const Datos = (() => {
     cita: r.cita, menciones: r.menciones || [],
   });
 
+  let conFoto = true;
   let pidiendo = null;
   let otraVez = false;
   async function refrescar() {
@@ -62,13 +63,18 @@ const Datos = (() => {
     pidiendo = (async () => {
       try {
         const [mi, ju, ps] = await Promise.all([
-          todo(() => sb.from('miembros').select('nombre').order('creado')),
+          // con foto si la columna ya existe (04_fotos.sql); si no, solo los nombres
+          todo(() => sb.from('miembros').select(conFoto ? 'nombre,foto' : 'nombre').order('creado')).catch((e) => {
+            if (!conFoto) throw e;
+            conFoto = false;
+            return todo(() => sb.from('miembros').select('nombre').order('creado'));
+          }),
           todo(() => sb.from('juegos').select('id,nombre,url').order('creado')),
           todo(() => (ultimoCreado
             ? sb.from('posts').select('*').gt('creado', ultimoCreado)
             : sb.from('posts').select('*').gte('dia', diaDesde())).order('creado')),
         ]);
-        d.miembros = mi.map((m) => ({ nombre: m.nombre }));
+        d.miembros = mi.map((m) => ({ nombre: m.nombre, foto: m.foto || null }));
         d.juegos = ju.map((j) => ({ id: j.id, nombre: j.nombre, url: j.url, base: false }));
         const ids = new Set(d.posts.map((p) => p.id));
         ps.forEach((r) => { if (!ids.has(r.id)) d.posts.push(aPost(r)); });
@@ -149,6 +155,16 @@ const Datos = (() => {
       d.miembros.push({ nombre });
       avisar();
       return mandar(() => sb.from('miembros').upsert({ nombre }, { onConflict: 'nombre', ignoreDuplicates: true }), null);
+    },
+
+    fotoDe(nombre) { const m = d.miembros.find((x) => x.nombre === nombre); return m ? m.foto : null; },
+    cambiarFoto(nombre, foto) {
+      const m = d.miembros.find((x) => x.nombre === nombre);
+      if (!m) return Promise.resolve(false);
+      const antes = m.foto;
+      m.foto = foto;
+      avisar();
+      return mandar(() => sb.from('miembros').update({ foto }).eq('nombre', nombre), () => { m.foto = antes; });
     },
 
     juegos() { return JUEGOS_BASE.concat(d.juegos); },

@@ -110,7 +110,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .aviso { font-size: 12px; line-height: 16px; color: var(--gris); padding: 0 2px; }
 
 .av {
-  width: 24px; height: 24px; border-radius: 999px; color: #fff;
+  width: 24px; height: 24px; border-radius: 999px; color: #fff; object-fit: cover;
   font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; flex: none;
 }
 
@@ -317,3 +317,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 @media (prefers-reduced-motion: reduce) {
   .burbuja, .interruptor::after { transition: none; }
 }
+
+/* Foto de perfil en Juegos → Tú */
+.tu-foto { display: flex; align-items: center; gap: 10px; }
+.av.grande { width: 40px; height: 40px; font-size: 18px; }
