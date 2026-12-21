@@ -8,6 +8,9 @@ const JUEGOS_BASE = [
   { id: 'krillion', nombre: 'Krillion', url: 'https://krillion.io', max: 700, base: true, icono: 'juegos/krillion.png', zona: 'America/New_York', ancla: [158, '2026-12-20'] },
   { id: 'sizeitup', nombre: 'Size It Up', url: 'https://magnitudle.com/size-it-up', max: 500, base: true, icono: 'juegos/sizeitup.png', zona: 'America/Santiago', ancla: [134, '2026-12-21'] },
   { id: 'timeguessr', nombre: 'TimeGuessr', url: 'https://timeguessr.com', max: 50000, base: true, icono: 'juegos/timeguessr.png', zona: 'America/Santiago', ancla: [1300, '2026-12-21'] },
+  // GeoGuessr Daily (Andro, 2026-12-21): trae la fecha en vez de número. 5 rondas de 5.000. Cambia a medianoche UTC
+  // según techwiser.com y r/geochallenges (no hay fuente oficial): supuesto hasta verlo cambiar.
+  { id: 'geoguessr', nombre: 'GeoGuessr', url: 'https://www.geoguessr.com/daily-challenges', max: 25000, base: true, icono: 'juegos/geoguessr.png', zona: 'UTC' },
 ];
 
 // "32,796" -> 32796
@@ -47,11 +50,21 @@ function leerTimeGuessr(t) {
   return { juego: 'timeguessr', numero: +m[1], puntaje: aNumero(m[2]), max: aNumero(m[3]) };
 }
 
+// "GeoGuessr Daily · 21/12/2026 · 15,289 🥈" y una fila de 10 cuadros por ronda (⬛ = vacío)
+function leerGeoGuessr(t) {
+  const m = t.match(/GeoGuessr\s*Daily\s*[·•\-–—]?\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\s*[·•\-–—]?\s*([\d.,]+)/i);
+  if (!m) return null;
+  let [d, mes] = [+m[1], +m[2]];
+  if (mes > 12 && d <= 12) [d, mes] = [mes, d]; // por si viene en formato de EE.UU.
+  const fecha = m[3] + '-' + String(mes).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  return { juego: 'geoguessr', numero: null, fecha, puntaje: aNumero(m[4]), max: 25000 };
+}
+
 // Devuelve { juego, numero, puntaje, max, rondas }. Si no sabe leer el puntaje, puntaje = null
 // y el resultado se publica como texto. juego = null si no reconoce el juego.
 function leerResultado(texto, juegos) {
   const t = texto.replace(/\r\n?/g, '\n');
-  const leido = leerKrillion(t) || leerSizeItUp(t) || leerTimeGuessr(t);
+  const leido = leerKrillion(t) || leerSizeItUp(t) || leerTimeGuessr(t) || leerGeoGuessr(t);
   if (leido) return leido;
   const bajo = t.toLowerCase();
   for (const j of juegos) {

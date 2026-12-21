@@ -55,6 +55,7 @@
   }
   function diaDelResultado(r) {
     const j = juegoDe(r.juego);
+    if (r.fecha && r.fecha >= sumarDias(hoy(), -1) && r.fecha <= sumarDias(hoy(), 1)) return r.fecha; // GeoGuessr trae la fecha
     if (j && j.ancla && r.numero != null) {
       const d = sumarDias(j.ancla[1], r.numero - j.ancla[0]);
       if (d >= sumarDias(hoy(), -1) && d <= sumarDias(hoy(), 1)) return d;
@@ -409,6 +410,11 @@
         return { v, max: 10000, txt: fmt(v), sub: anos + ' · ' + (km < 10 ? km.toFixed(1) : fmt(Math.round(km))) + ' km' };
       });
       return r.length ? r : null;
+    }
+    if (p.juego === 'geoguessr') {
+      // Cada fila de 10 cuadros es una ronda: los de color son lo que sumó (aprox. 500 puntos cada uno)
+      const filas = t.split('\n').map((x) => [...x.trim()].filter((c) => /\p{Emoji_Presentation}/u.test(c))).filter((f) => f.length === 10);
+      return filas.length ? filas.map((f) => { const v = f.filter((c) => c !== '⬛').length; return { v, max: 10, txt: '' }; }) : null;
     }
     if (p.juego === 'krillion') {
       const l = t.split('\n').map((x) => x.trim()).filter((x) => x && !/\d/.test(x) && !/krillion/i.test(x)).pop();
