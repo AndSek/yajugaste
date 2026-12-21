@@ -215,6 +215,20 @@
     return j && j.icono ? '<img class="res-ico" src="' + esc(j.icono) + '" alt="">' : '';
   }
 
+  // Cuenta regresiva al juego nuevo (Andro, 2026-12-21, opción 1: reemplaza "Jugado"). Medianoche de la zona de cada juego.
+  function segHastaNuevo(j) {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: j.zona || 'America/Santiago', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date()).map((x) => [x.type, x.value]));
+    return 86400 - (+p.hour * 3600 + +p.minute * 60 + +p.second);
+  }
+  function textoNuevo(j) {
+    const s = segHastaNuevo(j);
+    return 'Nuevo en ' + Math.floor(s / 3600) + ':' + String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+  }
+  setInterval(() => {
+    document.querySelectorAll('#jugar .jugado .estado').forEach((e) => { const j = juegoDe(e.dataset.id); if (j) e.textContent = textoNuevo(j); });
+  }, 20000);
+
   function pintarJugar() {
     const jugados = jugadosHoy(st.yo);
     // Como íconos de app: el ícono real del juego (o su inicial), el nombre y si ya lo jugaste
@@ -225,7 +239,7 @@
         : '<span class="letra" style="background:' + COLORES[(i + 3) % COLORES.length] + '">' + esc(j.nombre[0]) + '</span>';
       return '<button type="button" class="' + (ok ? 'jugado' : '') + '" data-acc="abrir" data-id="' + esc(j.id) + '" aria-label="' + esc(j.nombre) + (ok ? ', jugado' : ', jugar') + '">' +
         '<span class="ico">' + ico + (ok ? '<span class="visto" aria-hidden="true">✓</span>' : '') + '</span>' +
-        '<b>' + esc(j.nombre) + '</b><span class="estado">' + (ok ? 'Jugado' : 'Jugar') + '</span></button>';
+        '<b>' + esc(j.nombre) + '</b><span class="estado" data-id="' + esc(j.id) + '">' + (ok ? textoNuevo(j) : 'Jugar') + '</span></button>';
     }).join('');
   }
 
