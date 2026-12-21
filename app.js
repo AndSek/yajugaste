@@ -400,6 +400,9 @@
       if (pedidoInstalar) {
         h += '<p>Queda como una app más en tu ' + (esMovil ? 'teléfono' : 'computador') + ', con su ícono, y abre directo en el grupo.</p>' +
           '<button type="button" class="btn-azul grande" data-bv="instalar">Instalar</button>';
+      } else if (esIOS && iosOtroNavegador) {
+        h += '<p>En iPhone se instala desde <b>Safari</b>. Copia el link, ábrelo en Safari y sigue ahí.</p>' +
+          '<button type="button" class="btn-azul grande" data-bv="copiar-link">Copiar link</button>';
       } else if (esIOS) {
         h += '<p>En iPhone se instala desde Safari, en tres toques. Sin esto no te llegan los avisos.</p><ol class="bv-pasos">' +
           '<li>Toca <b>Compartir</b> ' + ICONO_COMPARTIR + ' abajo en Safari.</li>' +
@@ -427,6 +430,9 @@
     $('#bienvenida').innerHTML = h;
   }
   const esMovil = /Android|iPhone|iPad|iPod/.test(navigator.userAgent);
+  // Chrome, Firefox o Edge en iPhone: la instalación es más segura desde Safari
+  const linkGrupo = () => location.origin + location.pathname + (Datos.codigo ? '?g=' + encodeURIComponent(Datos.codigo) : '');
+  const iosOtroNavegador = /CriOS|FxiOS|EdgiOS|OPiOS/.test(navigator.userAgent);
 
   $('#bienvenida').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-bv]');
@@ -436,6 +442,10 @@
         if (!pedidoInstalar) return;
         pedidoInstalar.prompt();
         if ((await pedidoInstalar.userChoice).outcome === 'accepted') { pedidoInstalar = null; irPaso('avisos'); }
+        break;
+      case 'copiar-link':
+        try { await navigator.clipboard.writeText(linkGrupo()); b.textContent = 'Copiado. Pégalo en Safari'; }
+        catch (x) { prompt('Copia este link y ábrelo en Safari:', linkGrupo()); }
         break;
       case 'saltar-instalar':
         irPaso('avisos');
