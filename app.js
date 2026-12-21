@@ -64,7 +64,9 @@
   }
 
   // ---------- Pintar ----------
+  const escritorio = matchMedia('(min-width: 900px)');
   function pintar() {
+    if (escritorio.matches && st.tab === 'stats') st.tab = 'hoy';
     document.querySelectorAll('.nav button[data-tab]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tab === st.tab)));
     const esHoy = st.tab === 'hoy';
     $('#jugar').hidden = !esHoy;
@@ -84,6 +86,7 @@
     if (esHoy) { pintarJugar(); v.innerHTML = vistaHoy(); pintarRespuesta(); }
     else if (st.tab === 'stats') v.innerHTML = vistaStats();
     else v.innerHTML = vistaJuegos();
+    $('#lateral').innerHTML = escritorio.matches ? vistaStats() : '';
     if (esHoy && (cercaAbajo || st.irAbajo)) { v.scrollTop = v.scrollHeight; st.irAbajo = false; }
     else v.scrollTop = scrollAntes;
 
@@ -552,6 +555,7 @@
   $('#volver-cerrar').addEventListener('click', () => { $('#volver').hidden = true; st.abierto = null; });
 
   Datos.alCambiar(pintar);
+  escritorio.addEventListener('change', pintar);
 
   // Resultado que llega por el menú Compartir de Android (share_target del manifest)
   const q = new URLSearchParams(location.search);

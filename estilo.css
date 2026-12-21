@@ -249,6 +249,46 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .lista-miembros { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .lista-miembros button { border: 0; background: var(--fondo); border-radius: 999px; padding: 0 12px 0 4px; height: 36px; display: flex; align-items: center; gap: 6px; font-weight: 600; }
 
+/* Computador: dos columnas. Izquierda, Hoy (o Juegos) igual que en el teléfono; derecha, Stats siempre a la vista.
+   La barra de abajo pasa arriba a la derecha y Stats sale de ella. */
+.lateral { display: none; }
+@media (min-width: 900px) {
+  .app {
+    max-width: 1120px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 380px;
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto auto auto;
+    border-left: var(--linea); border-right: var(--linea);
+  }
+  .app > * { grid-column: 1; }
+  .cab { grid-row: 1; }
+  .nav { grid-row: 1; grid-column: 2; }
+  .jugar { grid-row: 2; }
+  .vista { grid-row: 3; }
+  .volver { grid-row: 4; }
+  .sugerencias { grid-row: 5; }
+  .respuesta { grid-row: 6; }
+  .composer { grid-row: 7; }
+  .lateral {
+    display: block; grid-column: 2; grid-row: 2 / 8; min-height: 0; overflow-y: auto;
+    border-left: var(--linea);
+  }
+  .nav {
+    display: flex; justify-content: flex-end; align-items: center; gap: 4px;
+    border-top: 0; border-bottom: var(--linea); padding: 6px 12px;
+  }
+  .nav button[data-tab="stats"] { display: none; }
+  .nav button[data-tab] { flex-direction: row; gap: 6px; min-height: 36px; padding: 0 10px; border-radius: 10px; }
+  .nav button[data-tab][aria-pressed="true"] { background: var(--azul-claro); }
+  .nav button[data-tab] svg { width: 18px; height: 18px; }
+  .nav span { font-size: 13px; line-height: 16px; }
+  .pegar { width: 36px; height: 36px; }
+  .cab { border-bottom: var(--linea); }
+  .fab-mencion { right: calc(380px + 16px); bottom: 70px; }
+  .toast { right: calc(380px + 76px); bottom: 70px; }
+  .burbuja { max-width: 60%; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .burbuja, .interruptor::after { transition: none; }
 }
