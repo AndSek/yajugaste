@@ -146,6 +146,16 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   display: flex; flex-direction: column; gap: 6px;
   border: 1px solid rgba(28, 31, 58, 0.1); scroll-margin: 80px;
 }
+/* Puntaje destacado: mejor (verde) o peor (rojo) */
+.res.dest { border-width: 1.5px; }
+.res.top { background: #E9F7EE; border-color: #1F9D55; }
+.res.fondo { background: #FDEEEE; border-color: #D64545; }
+.res-dest { align-self: flex-start; font-size: 12px; line-height: 16px; font-weight: 700; border-radius: 999px; padding: 3px 10px; color: #fff; }
+.res.top .res-dest { background: #1F9D55; }
+.res.fondo .res-dest { background: #D64545; }
+.res.dest .pts { font-size: 22px; line-height: 26px; }
+.res.top .pts { color: #137A3F; }
+.res.fondo .pts { color: #B42323; }
 .res-ico { width: 16px; height: 16px; border-radius: 4px; vertical-align: -3px; margin-right: 4px; }
 .res.mio { border-color: var(--azul); }
 .res-cab { display: flex; align-items: center; gap: 8px; }
@@ -325,6 +335,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 @keyframes fondo { from { opacity: 0; } to { opacity: 1; } }
 
 .entra { animation: entra 320ms var(--suave) backwards; transform-origin: bottom center; }
+@keyframes destaca { 0% { opacity: 0; transform: scale(0.95); } 60% { opacity: 1; transform: scale(1.02); } 100% { transform: none; } }
+.res.dest.entra { animation: destaca 520ms var(--suave) backwards; }
 .msg.mio.entra { transform-origin: bottom right; }
 .vista.cambia > * { animation: aparece 240ms var(--suave) backwards; }
 .podio.crece .escalon { transform-origin: bottom; animation: crece 520ms var(--suave) backwards; }

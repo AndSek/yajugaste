@@ -141,6 +141,34 @@
     return limpio || p.texto;
   }
 
+  // Puntajes que destacan (Andro, 2026-12-21), para que se arme conversación:
+  // 1) el mejor o el peor del grupo en ese juego en los últimos 30 días (con al menos 3 puntajes antes, de 2 personas o más);
+  // 2) si no, el mejor o el peor del propio jugador en 30 días (con al menos 3 suyos antes).
+  // Se compara solo contra lo publicado antes, así la etiqueta no cambia después. Empatar no cuenta.
+  function destacado(p) {
+    if (p.tipo !== 'resultado' || !p.juego || p.puntaje == null) return null;
+    const j = juegoDe(p.juego);
+    const nombre = j ? j.nombre : p.juego;
+    const val = (x) => x.puntaje / (x.max || 1);
+    const d0 = new Date(p.dia + 'T12:00:00Z'); d0.setUTCDate(d0.getUTCDate() - 29);
+    const desde = d0.toISOString().slice(0, 10);
+    const antes = Datos.posts().filter((x) => x.tipo === 'resultado' && x.juego === p.juego && x.puntaje != null &&
+      x.id !== p.id && x.dia >= desde && x.dia <= p.dia && x.ts < p.ts).map((x) => ({ a: x.autor, v: val(x) }));
+    const v = val(p);
+    const mio = p.autor === st.yo;
+    if (antes.length >= 3 && new Set(antes.map((x) => x.a)).size >= 2) {
+      const vs = antes.map((x) => x.v);
+      if (v > Math.max(...vs)) return { tipo: 'top', txt: 'Mejor ' + nombre + ' del mes' };
+      if (v < Math.min(...vs)) return { tipo: 'fondo', txt: 'Peor ' + nombre + ' del mes' };
+    }
+    const suyos = antes.filter((x) => x.a === p.autor).map((x) => x.v);
+    if (suyos.length >= 3) {
+      if (v > Math.max(...suyos)) return { tipo: 'top', txt: (mio ? 'Tu' : 'Su') + ' mejor ' + nombre + ' del mes' };
+      if (v < Math.min(...suyos)) return { tipo: 'fondo', txt: (mio ? 'Tu' : 'Su') + ' peor ' + nombre + ' del mes' };
+    }
+    return null;
+  }
+
   // Ícono chico del juego para la cabecera de la tarjeta
   function icoJuego(id) {
     const j = juegoDe(id);
@@ -227,7 +255,9 @@
     }).join('');
     const mas = '';
 
-    return '<article class="res' + (mio ? ' mio' : '') + (st.flash === p.id ? ' flash' : '') + '" id="p-' + p.id + '">' +
+    const d = tapa ? null : destacado(p);
+    return '<article class="res' + (mio ? ' mio' : '') + (d ? ' dest ' + d.tipo : '') + (st.flash === p.id ? ' flash' : '') + '" id="p-' + p.id + '">' +
+      (d ? '<div class="res-dest">' + esc(d.txt) + '</div>' : '') +
       '<div class="res-cab">' + av(p.autor) +
       '<span class="res-quien"><b>' + esc(p.autor) + '</b> <span class="gris">· ' + icoJuego(p.juego) + esc(etiquetaJuego(p)) + '</span></span>' + rango + pts + '</div>' +
       cuerpo +
