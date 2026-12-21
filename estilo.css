@@ -52,31 +52,33 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 }
 .cab h1 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 700; letter-spacing: -0.3px; }
 
-/* Fila de juegos para jugar: tarjeta con ícono (Andro eligió la opción 2) */
+/* Fila de juegos para jugar: como íconos de app */
 .jugar {
-  padding: 8px 12px;
+  padding: 8px 12px 6px;
   border-bottom: var(--linea-suave);
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(104px, 1fr);
-  gap: 6px;
+  display: flex;
+  gap: 14px;
   overflow-x: auto;
-  scrollbar-width: none;
 }
-.jugar::-webkit-scrollbar { display: none; }
 .jugar button {
-  border: 0; background: #fff; border-radius: 12px; padding: 7px 6px; min-height: 48px;
-  display: flex; align-items: center; gap: 6px; text-align: left; min-width: 0;
+  border: 0; background: transparent; padding: 0; width: 66px; flex: none;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
 }
-.jugar .ico { flex: none; width: 30px; height: 30px; }
+.jugar .ico { position: relative; width: 52px; height: 52px; margin-bottom: 2px; }
 .jugar .ico img, .jugar .ico .letra {
-  width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; object-fit: cover;
+  width: 52px; height: 52px; border-radius: 13px; display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18); object-fit: cover;
 }
-.jugar .letra { color: #fff; font-size: 16px; font-weight: 700; }
-.jugar .txt { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
-.jugar b { font-size: 12.5px; line-height: 16px; letter-spacing: -0.2px; font-weight: 600; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.jugar .estado { font-size: 11px; line-height: 15px; font-weight: 700; color: #fff; background: var(--azul); border-radius: 999px; padding: 1px 9px; }
-.jugar .jugado .estado { color: var(--verde); background: transparent; padding: 1px 0; }
+.jugar .letra { color: #fff; font-size: 22px; font-weight: 700; }
+.jugar .jugado .ico img, .jugar .jugado .ico .letra { opacity: 0.5; }
+.jugar .visto {
+  position: absolute; right: -4px; bottom: -4px; width: 20px; height: 20px; border-radius: 999px;
+  background: var(--verde); color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+  border: 2px solid var(--fondo);
+}
+.jugar b { font-size: 12px; line-height: 15px; font-weight: 600; white-space: nowrap; max-width: 66px; overflow: hidden; text-overflow: ellipsis; }
+.jugar .estado { font-size: 11px; line-height: 13px; font-weight: 600; color: var(--azul); }
+.jugar .jugado .estado { color: var(--verde); }
 
 /* Aviso fijo arriba del hilo cuando faltan los avisos */
 .banner {

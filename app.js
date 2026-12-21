@@ -97,15 +97,15 @@
 
   function pintarJugar() {
     const jugados = jugadosHoy(st.yo);
-    // Tarjeta con ícono: el ícono real del juego (o su inicial), el nombre y un botón Jugar o el visto de Jugado
+    // Como íconos de app: el ícono real del juego (o su inicial), el nombre y si ya lo jugaste
     $('#jugar').innerHTML = juegos().map((j, i) => {
       const ok = jugados.has(j.id);
       const ico = j.icono
         ? '<img src="' + esc(j.icono) + '" alt="">'
         : '<span class="letra" style="background:' + COLORES[(i + 3) % COLORES.length] + '">' + esc(j.nombre[0]) + '</span>';
       return '<button type="button" class="' + (ok ? 'jugado' : '') + '" data-acc="abrir" data-id="' + esc(j.id) + '" aria-label="' + esc(j.nombre) + (ok ? ', jugado' : ', jugar') + '">' +
-        '<span class="ico">' + ico + '</span><span class="txt"><b>' + esc(j.nombre) + '</b>' +
-        '<span class="estado">' + (ok ? '✓ Jugado' : 'Jugar') + '</span></span></button>';
+        '<span class="ico">' + ico + (ok ? '<span class="visto" aria-hidden="true">✓</span>' : '') + '</span>' +
+        '<b>' + esc(j.nombre) + '</b><span class="estado">' + (ok ? 'Jugado' : 'Jugar') + '</span></button>';
     }).join('');
   }
 
