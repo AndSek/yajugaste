@@ -703,6 +703,16 @@
   setInterval(() => { if (hoy() !== diaActual) { diaActual = hoy(); pintar(); } }, 60000);
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    // Se actualiza sola: al volver a la app busca versión nueva y, si la hay, recarga una vez
+    const habiaVersion = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(() => {});
+    let recargada = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!habiaVersion || recargada) return;
+      recargada = true;
+      location.reload();
+    });
   }
 })();

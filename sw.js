@@ -1,6 +1,6 @@
 // Guarda la app para que abra rápido y sin señal. Primero pide a la red; si no hay, usa lo guardado.
 // Al cambiar archivos de la app, subir VERSION.
-const VERSION = 'yj-9';
+const VERSION = 'yj-10';
 const SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js';
 const ARCHIVOS = [SUPABASE_JS, './', './index.html', './estilo.css', './lectores.js', './datos.js', './app.js', './manifest.webmanifest', './icono.svg', './icono-192.png', './icono-512.png', './icono-180.png', './juegos/krillion.png', './juegos/sizeitup.png', './juegos/timeguessr.png'];
 
@@ -16,7 +16,8 @@ self.addEventListener('fetch', (e) => {
   // Solo los archivos de la app y la librería de Supabase; los datos siempre van a internet
   if (e.request.method !== 'GET' || (new URL(e.request.url).origin !== location.origin && e.request.url !== SUPABASE_JS)) return;
   e.respondWith(
-    fetch(e.request)
+    // no-cache: pregunta siempre si hay versión nueva (GitHub Pages deja guardar 10 min)
+    fetch(e.request, { cache: 'no-cache' })
       .then((r) => { const copia = r.clone(); caches.open(VERSION).then((c) => c.put(e.request, copia)); return r; })
       .catch(() => caches.match(e.request, { ignoreSearch: true }))
   );
