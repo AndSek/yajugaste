@@ -411,3 +411,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .rk-p { font-size: 13px; color: var(--gris); }
 b.rk-p { font-size: 15px; color: var(--tinta); }
 .rk-fila .av { width: 26px; height: 26px; font-size: 12px; }
+
+/* Rondas del resultado, prolijas en vez del texto con emojis (Andro, 2026-12-21, opción 1) */
+.rd-a { display: grid; grid-template-columns: 14px 1fr auto auto; column-gap: 8px; row-gap: 5px; margin-top: 6px; align-items: center; }
+.rd-fila { display: contents; }
+.rd-n { font-size: 11px; color: var(--gris); text-align: right; }
+.rd-barra { height: 6px; border-radius: 3px; background: rgba(60, 60, 67, 0.1); overflow: hidden; }
+.rd-barra i { display: block; height: 100%; border-radius: 3px; background: var(--azul); }
+.rd-etq { font-size: 12px; color: var(--gris); text-align: right; }
+.rd-a b { font-size: 13px; text-align: right; min-width: 34px; }
+.rd-sub { grid-column: 2 / 5; font-size: 11px; line-height: 13px; color: var(--gris); margin: -3px 0 2px; }

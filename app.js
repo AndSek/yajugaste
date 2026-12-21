@@ -344,6 +344,42 @@
       '</div>';
   }
 
+  // Rondas del resultado leídas del texto pegado, para mostrarlas prolijas en vez del texto con emojis
+  // (Andro, 2026-12-21). Si no se puede leer, se muestra el texto como antes.
+  const NIVELES_KRILLION = { '🫧': ['Plankton', 10], '🤡': ['Too Clever', 15], '🐟': ['Schooler', 30], '🦑': ['Rare', 60], '🏮': ['Deep Cut', 85], '🌟': ['One in a Krillion', 100] };
+  function rondasDe(p) {
+    const t = p.texto || '';
+    if (p.juego === 'sizeitup') {
+      const r = [...t.matchAll(/^[^\S\n]*[^\s\d#]+[^\S\n]+(\d{1,3})[^\S\n]*$/gmu)].map((x) => +x[1]);
+      return r.length ? r.map((v) => ({ v, max: 100, txt: String(v) })) : null;
+    }
+    if (p.juego === 'timeguessr') {
+      const r = [...t.matchAll(/🏆\s*([\d.,]+)\s*·\s*📅\s*([^·\n]+?)\s*·\s*🌍\s*([\d.,]+)\s*(mi|km)/gu)].map((x) => {
+        const v = +x[1].replace(/[.,]/g, '');
+        const dist = parseFloat(x[3].replace(/,/g, ''));
+        const km = x[4] === 'mi' ? dist * 1.609 : dist;
+        const anos = x[2].trim().replace(/^(\d+)y$/, (m0, n) => n === '0' ? 'año exacto' : n + (n === '1' ? ' año' : ' años'));
+        return { v, max: 10000, txt: fmt(v), sub: anos + ' · ' + (km < 10 ? km.toFixed(1) : fmt(Math.round(km))) + ' km' };
+      });
+      return r.length ? r : null;
+    }
+    if (p.juego === 'krillion') {
+      const l = t.split('\n').map((x) => x.trim()).filter((x) => x && !/\d/.test(x) && !/krillion/i.test(x)).pop();
+      const g = l ? [...new Intl.Segmenter('es', { granularity: 'grapheme' }).segment(l)].map((x) => x.segment).filter((x) => x.trim()) : [];
+      // Cada animal es el nivel de rareza de esa respuesta (vistos en el código de krillion.io, 2026-12-21)
+      const r = g.map((e) => NIVELES_KRILLION[e.replace(/\uFE0F/g, '')]);
+      return r.length && r.every(Boolean) ? r.map(([etq, v]) => ({ v, max: 100, txt: String(v), etq })) : null;
+    }
+    return null;
+  }
+  function detalleVisual(p) {
+    const r = rondasDe(p);
+    if (!r) return '';
+    return '<div class="rd-a">' + r.map((x, i) => '<div class="rd-fila"><span class="rd-n num">' + (i + 1) + '</span><span class="rd-barra"><i style="width:' + Math.max(2, Math.round(x.v / x.max * 100)) + '%"></i></span>' +
+      '<span class="rd-etq">' + esc(x.etq || '') + '</span><b class="num">' + x.txt + '</b>' +
+      (x.sub ? '<span class="rd-sub">' + esc(x.sub) + '</span>' : '') + '</div>').join('') + '</div>';
+  }
+
   function htmlResultado(p) {
     const mio = p.autor === st.yo;
     const tapa = oculto(p);
@@ -357,7 +393,7 @@
     const rango = p.juego === 'krillion' && p.puntaje != null && !tapa ? '<span class="rango">' + rangoKrillion(p.puntaje) + '</span>' : '';
     const cuerpo = tapa
       ? '<div class="res-txt gris">Se ve cuando juegues tu ' + esc(j ? j.nombre : 'juego') + '.</div>'
-      : '<div class="res-txt">' + esc(textoLimpio(p)) + '</div>';
+      : (detalleVisual(p) || '<div class="res-txt">' + esc(textoLimpio(p)) + '</div>');
 
     const reacs = Datos.reacciones(p.id);
     const chips = EMOJIS.map((e) => {
