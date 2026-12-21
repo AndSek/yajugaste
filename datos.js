@@ -168,13 +168,6 @@ const Datos = (() => {
     },
 
     juegos() { return JUEGOS_BASE.concat(d.juegos); },
-    agregarJuego(nombre, url) {
-      const j = { id: 'j-' + nuevoId(), nombre, url, base: false };
-      d.juegos.push(j);
-      avisar();
-      return mandar(() => sb.from('juegos').insert({ id: j.id, nombre, url }), () => { d.juegos = d.juegos.filter((x) => x !== j); });
-    },
-
     posts() { return d.posts; },
     publicar(p) {
       const post = Object.assign({ id: nuevoId(), ts: Date.now(), menciones: [] }, p);

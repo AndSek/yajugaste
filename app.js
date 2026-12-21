@@ -412,11 +412,8 @@
     juegos().forEach((j) => {
       h += '<div class="fila"><span class="t">' + esc(j.nombre) + '</span>' + (j.base ? '<span class="chip lee">Lee el puntaje</span>' : '<span class="chip texto">Se publica como texto</span>') + '</div>';
     });
-    h += '</div></section>';
-    h += '<section><h2>Agregar un juego</h2><form class="form-juego" id="form-juego">' +
-      '<label class="campo">Nombre<input name="nombre" type="text" placeholder="Nombre del juego" required maxlength="30"></label>' +
-      '<label class="campo">Link del juego<input name="url" type="url" placeholder="https://" required></label>' +
-      '<button type="submit" class="btn-azul">Agregar juego</button></form></section>';
+    // Los juegos nuevos los suma Andro a pedido (2026-12-21), con su lector de puntaje
+    h += '</div><p class="nota">¿Falta un juego? Pídeselo a Andro.</p></section>';
     h += '<section><h2>Notificaciones</h2><div class="lista">';
     NOTIFS.forEach(([k, label]) => {
       h += '<div class="fila"><span class="t">' + esc(label) + '</span><button type="button" class="interruptor" data-acc="notif" data-k="' + k + '" aria-pressed="' + !!st.notif[k] + '" aria-label="' + esc(label) + '"></button></div>';
@@ -772,17 +769,6 @@
         pedirNombre();
         break;
     }
-  });
-
-  document.addEventListener('submit', (e) => {
-    if (e.target.id !== 'form-juego') return;
-    e.preventDefault();
-    const f = new FormData(e.target);
-    const nombre = String(f.get('nombre')).trim();
-    const url = String(f.get('url')).trim();
-    if (!nombre || !url) return;
-    Datos.agregarJuego(nombre, url);
-    avisar(nombre + ' agregado.');
   });
 
   $('#composer').addEventListener('submit', (e) => {
