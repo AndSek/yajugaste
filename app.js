@@ -393,7 +393,7 @@
 
   // Rondas del resultado leídas del texto pegado, para mostrarlas prolijas en vez del texto con emojis
   // (Andro, 2026-12-21). Si no se puede leer, se muestra el texto como antes.
-  const NIVELES_KRILLION = { '🫧': ['Plankton', 10], '🤡': ['Too Clever', 15], '🐟': ['Schooler', 30], '🦑': ['Rare', 60], '🏮': ['Deep Cut', 85], '🌟': ['One in a Krillion', 100] };
+  const NIVELES_KRILLION = { '🫧': ['Plankton', 10], '🤡': ['Too Clever', 15], '🐟': ['Schooler', 30], '🦑': ['Rare', 60], '🏮': ['Deep Cut', 85], '🌟': ['One in a Krillion', 100], '⬛': ['Sin respuesta', 0] };
   function rondasDe(p) {
     const t = p.texto || '';
     if (p.juego === 'sizeitup') {
