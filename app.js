@@ -6,7 +6,7 @@
   const NOTIFS = [
     ['men', 'Cuando te etiquetan', true],
     ['rem', 'Recordatorio a las 22:00 si no has jugado', true],
-    ['msg', 'Mensajes del chat (máximo uno cada 30 min)', false],
+    ['msg', 'Mensajes del chat (máximo uno cada 30 min)', true],
   ];
 
   const $ = (s) => document.querySelector(s);
@@ -97,23 +97,37 @@
 
   function pintarJugar() {
     const jugados = jugadosHoy(st.yo);
-    $('#jugar').innerHTML = juegos().map((j) => {
+    // Como íconos de app: el ícono real del juego (o su inicial), el nombre y si ya lo jugaste
+    $('#jugar').innerHTML = juegos().map((j, i) => {
       const ok = jugados.has(j.id);
-      return '<button type="button" class="' + (ok ? 'jugado' : '') + '" data-acc="abrir" data-id="' + esc(j.id) + '"><b>' + esc(j.nombre) + '</b><span>' + (ok ? 'Jugado' : 'Jugar') + '</span></button>';
+      const ico = j.icono
+        ? '<img src="' + esc(j.icono) + '" alt="">'
+        : '<span class="letra" style="background:' + COLORES[(i + 3) % COLORES.length] + '">' + esc(j.nombre[0]) + '</span>';
+      return '<button type="button" class="' + (ok ? 'jugado' : '') + '" data-acc="abrir" data-id="' + esc(j.id) + '" aria-label="' + esc(j.nombre) + (ok ? ', jugado' : ', jugar') + '">' +
+        '<span class="ico">' + ico + (ok ? '<span class="visto" aria-hidden="true">✓</span>' : '') + '</span>' +
+        '<b>' + esc(j.nombre) + '</b><span class="estado">' + (ok ? 'Jugado' : 'Jugar') + '</span></button>';
     }).join('');
   }
 
   const iconoResponder = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 7L5 12l5 5M5 12h9a5 5 0 0 1 5 5v1"/></svg>';
 
+  function bannerAvisos() {
+    const ios = esIOS && !instalada;
+    return '<div class="banner"><span>' + (ios ? 'Instala la app para recibir avisos.' : 'Activa los avisos para enterarte cuando te etiqueten.') +
+      '</span><button type="button" class="btn-azul" data-acc="bienvenida">' + (ios ? 'Cómo' : 'Activar') + '</button></div>';
+  }
+
   function vistaHoy() {
     const ps = postsHoy();
     if (!ps.length) {
+      if (!st.cargando && faltanAvisos()) return bannerAvisos() + '<div class="vacio">Todavía nadie juega hoy.<br>Juega uno arriba y pega tu resultado con el botón azul.</div>';
       if (st.cargando) return '<div class="vacio">Cargando el grupo…</div>';
       return '<div class="vacio">Todavía nadie juega hoy.<br>Juega uno arriba y pega tu resultado con el botón azul.</div>';
     }
     const jugados = jugadosHoy(st.yo);
     const tapados = juegos().filter((j) => !jugados.has(j.id) && ps.some((p) => p.juego === j.id && p.autor !== st.yo));
     let h = '<div class="hilo">';
+    if (faltanAvisos()) h = bannerAvisos() + h;
     if (tapados.length) {
       h += '<p class="aviso">Los ' + esc(tapados.map((j) => j.nombre).join(', ')) + ' de los demás se ven cuando juegues el tuyo.</p>';
     }
@@ -313,17 +327,18 @@
   async function sincronizarAvisos(pedir) {
     if (!pushPosible() || !Datos.sb || !st.yo) return;
     try {
-      const reg = await navigator.serviceWorker.ready;
+      // si el service worker no está (navegador sin soporte), no se queda esperando para siempre
+      const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error('sin service worker')), 6000))]);
       let sub = await reg.pushManager.getSubscription();
       const alguna = NOTIFS.some(([k]) => st.notif[k]);
       if (!alguna) {
         if (sub) { await Datos.sb.rpc('yj_desuscribir', { p_endpoint: sub.endpoint }); await sub.unsubscribe(); }
-        return;
+        return false;
       }
       if (!sub) {
         if (Notification.permission !== 'granted') {
-          if (!pedir) return;
-          if ((await Notification.requestPermission()) !== 'granted') { pintarNota(); return; }
+          if (!pedir) return false;
+          if ((await Notification.requestPermission()) !== 'granted') { pintarNota(); return false; }
         }
         sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: aClave(VAPID_PUBLICA) });
       }
@@ -333,11 +348,110 @@
         p_men: !!st.notif.men, p_rem: !!st.notif.rem, p_msg: !!st.notif.msg,
       });
       st.avisosError = error ? 'No se pudieron guardar los avisos. Prueba de nuevo.' : '';
+      st.avisosOk = !error;
     } catch (e) {
       st.avisosError = 'No se pudieron activar los avisos en este aparato.';
+      st.avisosOk = false;
     }
     pintarNota();
+    return st.avisosOk;
   }
+  // Falta activar los avisos en este aparato (para el aviso fijo de Hoy)
+  const faltanAvisos = () => Datos.sb && st.yo && NOTIFS.some(([k]) => st.notif[k]) &&
+    (pushPosible() ? Notification.permission !== 'granted' || st.avisosOk === false : esIOS && !instalada);
+
+  // ---------- Bienvenida: nombre → instalar → avisos ----------
+  // Lo más automático posible: donde el navegador deja instalar con un toque, es un botón;
+  // en iPhone no se puede, así que se muestran los toques. Se ve una vez por aparato.
+  let pedidoInstalar = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    pedidoInstalar = e;
+    if ($('#dlg-bienvenida').open) pintarBienvenida();
+  });
+  window.addEventListener('appinstalled', () => { pedidoInstalar = null; if (st.bv === 'instalar') irPaso('avisos'); });
+  const bienvenidaHecha = () => localStorage.getItem('yj-bienvenida') === 'ok';
+
+  function abrirBienvenida(paso) {
+    if (!st.yo) { st.bvPendiente = true; pedirNombre(); return; }
+    irPaso(paso || (instalada || (!esIOS && !pedidoInstalar) ? 'avisos' : 'instalar'));
+  }
+  function irPaso(paso) {
+    st.bv = paso;
+    if (paso === 'listo' || (paso === 'avisos' && pushPosible() && Notification.permission === 'granted' && st.avisosOk)) {
+      localStorage.setItem('yj-bienvenida', 'ok');
+      if ($('#dlg-bienvenida').open) $('#dlg-bienvenida').close();
+      pintar();
+      return;
+    }
+    pintarBienvenida();
+    if (!$('#dlg-bienvenida').open) $('#dlg-bienvenida').showModal();
+  }
+
+  const ICONO_COMPARTIR = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M12 3v12M8 7l4-4 4 4M6 11H5v10h14V11h-1"/></svg>';
+  function pintarBienvenida() {
+    const paso = st.bv;
+    const puntos = ['instalar', 'avisos'].map((p) => '<i' + (p === paso ? ' class="on"' : '') + '></i>').join('');
+    let h = '<div class="bv-puntos" aria-hidden="true">' + puntos + '</div>';
+    if (paso === 'instalar') {
+      h += '<div class="bv-icono"><img src="icono-192.png" alt=""></div><h2>Instala ¿Ya jugaste?</h2>';
+      if (pedidoInstalar) {
+        h += '<p>Queda como una app más en tu ' + (esMovil ? 'teléfono' : 'computador') + ', con su ícono, y abre directo en el grupo.</p>' +
+          '<button type="button" class="btn-azul grande" data-bv="instalar">Instalar</button>';
+      } else if (esIOS) {
+        h += '<p>En iPhone se instala desde Safari, en tres toques. Sin esto no te llegan los avisos.</p><ol class="bv-pasos">' +
+          '<li>Toca <b>Compartir</b> ' + ICONO_COMPARTIR + ' abajo en Safari.</li>' +
+          '<li>Baja y toca <b>Agregar a inicio</b>.</li>' +
+          '<li>Abre <b>¿Ya jugaste?</b> desde el ícono nuevo y termina ahí.</li></ol>';
+      } else {
+        h += '<p>Busca "Instalar" o "Agregar a la pantalla de inicio" en el menú del navegador.</p>';
+      }
+      h += '<button type="button" class="btn-link" data-bv="saltar-instalar">Seguir sin instalar</button>';
+    } else {
+      h += '<div class="bv-icono campana" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div>' +
+        '<h2>Activa los avisos</h2><p>Son pocos y no llueven:</p><ul class="bv-lista">' +
+        '<li><b>Cuando te etiquetan</b>, al tiro.</li><li><b>A las 22:00</b>, si no has jugado nada ese día.</li><li><b>Chat</b>, máximo uno cada 30 minutos.</li></ul>';
+      if (!pushPosible()) {
+        h += '<p class="gris">' + esc(notaAvisos()) + '</p><button type="button" class="btn-azul grande" data-bv="listo">Entendido</button>';
+      } else if (Notification.permission === 'denied') {
+        h += '<p class="error">Bloqueaste los avisos de esta app. Actívalos en los ajustes del navegador (el candado o los tres puntos, junto a la dirección) y vuelve a tocar el botón.</p>' +
+          '<button type="button" class="btn-azul grande" data-bv="avisos">Ya los activé</button>';
+      } else {
+        h += (st.avisosError ? '<p class="error">' + esc(st.avisosError) + '</p>' : '') +
+          '<button type="button" class="btn-azul grande" data-bv="avisos">Activar avisos</button>';
+      }
+      h += '<button type="button" class="btn-link" data-bv="listo">Ahora no</button>';
+    }
+    $('#bienvenida').innerHTML = h;
+  }
+  const esMovil = /Android|iPhone|iPad|iPod/.test(navigator.userAgent);
+
+  $('#bienvenida').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-bv]');
+    if (!b) return;
+    switch (b.dataset.bv) {
+      case 'instalar':
+        if (!pedidoInstalar) return;
+        pedidoInstalar.prompt();
+        if ((await pedidoInstalar.userChoice).outcome === 'accepted') { pedidoInstalar = null; irPaso('avisos'); }
+        break;
+      case 'saltar-instalar':
+        irPaso('avisos');
+        break;
+      case 'avisos':
+        NOTIFS.forEach(([k]) => { st.notif[k] = true; });
+        localStorage.setItem('yj-notif', JSON.stringify(st.notif));
+        b.disabled = true;
+        b.textContent = 'Activando…';
+        if (await sincronizarAvisos(true)) { avisar('Avisos activados.'); irPaso('listo'); }
+        else pintarBienvenida();
+        break;
+      case 'listo':
+        irPaso('listo');
+        break;
+    }
+  });
+  $('#dlg-bienvenida').addEventListener('cancel', (e) => e.preventDefault());
   function pintarNota() { const n = $('#nota-avisos'); if (n) n.textContent = notaAvisos(); }
 
   // ---------- Acciones ----------
@@ -400,6 +514,7 @@
     $('#dlg-nombre').close();
     sincronizarAvisos(false);
     pintar();
+    if (st.bvPendiente || !bienvenidaHecha()) { st.bvPendiente = false; abrirBienvenida(); }
     if (st.pendiente) { const t = st.pendiente; st.pendiente = null; publicarResultado(t); }
   }
 
@@ -467,6 +582,9 @@
         localStorage.setItem('yj-notif', JSON.stringify(st.notif));
         b.setAttribute('aria-pressed', String(st.notif[b.dataset.k]));
         sincronizarAvisos(true);
+        break;
+      case 'bienvenida':
+        abrirBienvenida(esIOS && !instalada ? 'instalar' : 'avisos');
         break;
       case 'activar-avisos':
         sincronizarAvisos(true).then(pintar);
@@ -574,7 +692,10 @@
     if (st.yo && Datos.conectado && !miembros().some((m) => m.nombre === st.yo)) Datos.agregarMiembro(st.yo);
     if (!st.yo) { st.pendiente = compartido || null; pedirNombre(); }
     else if (compartido) publicarResultado(compartido);
-    sincronizarAvisos(false);
+    sincronizarAvisos(false).then(() => {
+      if (st.yo && !bienvenidaHecha()) abrirBienvenida();
+      else pintar();
+    });
   });
 
   // A medianoche cambia el día del hilo

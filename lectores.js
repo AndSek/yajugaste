@@ -2,9 +2,9 @@
 // Formatos tomados de resultados reales que pegó Andro el 2026-12-20 (ver CLAUDE.md del proyecto).
 
 const JUEGOS_BASE = [
-  { id: 'krillion', nombre: 'Krillion', url: 'https://krillion.io', max: 700, base: true },
-  { id: 'sizeitup', nombre: 'Size It Up', url: 'https://magnitudle.com/size-it-up', max: 500, base: true },
-  { id: 'timeguessr', nombre: 'TimeGuessr', url: 'https://timeguessr.com', max: 50000, base: true },
+  { id: 'krillion', nombre: 'Krillion', url: 'https://krillion.io', max: 700, base: true, icono: 'juegos/krillion.png' },
+  { id: 'sizeitup', nombre: 'Size It Up', url: 'https://magnitudle.com/size-it-up', max: 500, base: true, icono: 'juegos/sizeitup.png' },
+  { id: 'timeguessr', nombre: 'TimeGuessr', url: 'https://timeguessr.com', max: 50000, base: true, icono: 'juegos/timeguessr.png' },
 ];
 
 // "32,796" -> 32796
