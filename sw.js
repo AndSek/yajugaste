@@ -1,6 +1,6 @@
 // Guarda la app para que abra rÃ¡pido y sin seÃ±al. Primero pide a la red; si no hay, usa lo guardado.
 // Al cambiar archivos de la app, subir VERSION.
-const VERSION = 'yj-17';
+const VERSION = 'yj-18';
 const SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js';
 const ARCHIVOS = [SUPABASE_JS, './', './index.html', './estilo.css', './lectores.js', './datos.js', './app.js', './manifest.webmanifest', './icono.svg', './icono-192.png', './icono-512.png', './icono-180.png', './compartir.png', './juegos/krillion.png', './juegos/sizeitup.png', './juegos/timeguessr.png'];
 

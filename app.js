@@ -89,10 +89,62 @@
     $('#lateral').innerHTML = escritorio.matches ? vistaStats() : '';
     if (esHoy && (cercaAbajo || st.irAbajo)) { v.scrollTop = v.scrollHeight; st.irAbajo = false; }
     else v.scrollTop = scrollAntes;
+    animar(v);
 
     const pend = menPendientes();
     $('#fab-mencion').hidden = !pend.length;
     $('#fab-n').textContent = pend.length;
+  }
+
+  // Animaciones: solo lo que cambia (un post nuevo, otra pestaña, el podio al abrir Stats), nunca en cada refresco
+  const vistos = new Set();
+  let primera = true;
+  let tabAntes = null;
+  function animar(v) {
+    if (!st.cargando) {
+      v.querySelectorAll('[id^="p-"]').forEach((el) => {
+        if (vistos.has(el.id)) return;
+        vistos.add(el.id);
+        if (!primera) el.classList.add('entra');
+      });
+      primera = false;
+    }
+    if (tabAntes !== st.tab) {
+      if (tabAntes !== null) { v.classList.remove('cambia'); void v.offsetWidth; v.classList.add('cambia'); }
+      v.querySelectorAll('.podio').forEach((p) => p.classList.add('crece'));
+      if (tabAntes === null) $('#lateral').querySelectorAll('.podio').forEach((p) => p.classList.add('crece'));
+      tabAntes = st.tab;
+    }
+    if (st.pop) {
+      const b = v.querySelector('.reac[data-id="' + st.pop.id + '"][data-e="' + st.pop.e + '"]');
+      if (b) b.classList.add('pop');
+      st.pop = null;
+    }
+  }
+
+  // Texto de la tarjeta sin lo que ya dice la cabecera (nombre del juego, número, puntaje, links):
+  // queda lo propio de cada juego, como los cuadros de colores o las rondas
+  function textoLimpio(p) {
+    if (p.puntaje == null) return p.texto;
+    const j = juegoDe(p.juego);
+    const nombre = j ? j.nombre.toLowerCase() : '';
+    const pt = String(p.puntaje);
+    const lineas = p.texto.split('\n').filter((l) => {
+      const t = l.trim().toLowerCase();
+      if (!t) return true;
+      if (nombre && t.includes(nombre)) return false;
+      if (/^#\d+$/.test(t) || /^score\b/.test(t) || /^https?:\/\//.test(t)) return false;
+      if (t.replace(/[.,\s]/g, '') === pt) return false;
+      return true;
+    });
+    const limpio = lineas.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    return limpio || p.texto;
+  }
+
+  // Ícono chico del juego para la cabecera de la tarjeta
+  function icoJuego(id) {
+    const j = juegoDe(id);
+    return j && j.icono ? '<img class="res-ico" src="' + esc(j.icono) + '" alt="">' : '';
   }
 
   function pintarJugar() {
@@ -164,7 +216,7 @@
     const rango = p.juego === 'krillion' && p.puntaje != null && !tapa ? '<span class="rango">' + rangoKrillion(p.puntaje) + '</span>' : '';
     const cuerpo = tapa
       ? '<div class="res-txt gris">Se ve cuando juegues tu ' + esc(j ? j.nombre : 'juego') + '.</div>'
-      : '<div class="res-txt">' + esc(p.texto) + '</div>';
+      : '<div class="res-txt">' + esc(textoLimpio(p)) + '</div>';
 
     const reacs = Datos.reacciones(p.id);
     const chips = EMOJIS.map((e) => {
@@ -177,7 +229,7 @@
 
     return '<article class="res' + (mio ? ' mio' : '') + (st.flash === p.id ? ' flash' : '') + '" id="p-' + p.id + '">' +
       '<div class="res-cab">' + av(p.autor) +
-      '<span class="res-quien"><b>' + esc(p.autor) + '</b> <span class="gris">· ' + esc(etiquetaJuego(p)) + '</span></span>' + rango + pts + '</div>' +
+      '<span class="res-quien"><b>' + esc(p.autor) + '</b> <span class="gris">· ' + icoJuego(p.juego) + esc(etiquetaJuego(p)) + '</span></span>' + rango + pts + '</div>' +
       cuerpo +
       '<div class="res-pie">' + chips + mas + '<span class="esp"></span>' +
       '<button type="button" class="responder" data-acc="responder" data-id="' + p.id + '" aria-label="Responder a ' + esc(p.autor) + '" title="Responder">' + iconoResponder + '</button></div>' +
@@ -652,6 +704,7 @@
         break;
       case 'reaccionar':
         st.picker = null;
+        st.pop = { id, e: b.dataset.e };
         Datos.reaccionar(id, st.yo, b.dataset.e);
         break;
       case 'notif':

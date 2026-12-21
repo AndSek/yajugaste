@@ -142,10 +142,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 
 /* Tarjetas de resultado */
 .res {
-  background: #fff; border-radius: 12px; padding: 9px 10px;
+  background: #fff; border-radius: 14px; padding: 10px 12px;
   display: flex; flex-direction: column; gap: 6px;
   border: 1.5px solid transparent; scroll-margin: 80px;
+  box-shadow: 0 1px 2px rgba(16, 24, 64, 0.06), 0 2px 8px rgba(16, 24, 64, 0.04);
 }
+.res-ico { width: 16px; height: 16px; border-radius: 4px; vertical-align: -3px; margin-right: 4px; }
 .res.mio { border-color: var(--azul); }
 .res-cab { display: flex; align-items: center; gap: 8px; }
 .res-quien { flex: 1; min-width: 0; }
@@ -314,8 +316,38 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .burbuja { max-width: 60%; }
 }
 
+/* Animaciones: cortas (150–350 ms), con salida suave, sin rebotes exagerados */
+:root { --suave: cubic-bezier(0.23, 1, 0.32, 1); }
+@keyframes entra { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes aparece { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes crece { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.22); } 100% { transform: scale(1); } }
+@keyframes dlg { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes fondo { from { opacity: 0; } to { opacity: 1; } }
+
+.entra { animation: entra 320ms var(--suave) backwards; transform-origin: bottom center; }
+.msg.mio.entra { transform-origin: bottom right; }
+.vista.cambia > * { animation: aparece 240ms var(--suave) backwards; }
+.podio.crece .escalon { transform-origin: bottom; animation: crece 520ms var(--suave) backwards; }
+.podio.crece .grada:nth-child(1) .escalon { animation-delay: 80ms; }
+.podio.crece .grada:nth-child(3) .escalon { animation-delay: 160ms; }
+.podio.crece .podio-av, .podio.crece .podio-n { animation: aparece 360ms var(--suave) backwards 220ms; }
+.reac.pop { animation: pop 300ms var(--suave); }
+.dlg[open] { animation: dlg 240ms var(--suave); }
+.toast:not([hidden]), .fab-mencion:not([hidden]), .banner { animation: aparece 240ms var(--suave) backwards; }
+.dlg[open]::backdrop { animation: fondo 200ms ease-out; }
+
+/* Al tocar: se hunde un poco, como un botón físico */
+.jugar button, .btn-azul, .reac, .nav button, .pegar, .fab-mencion, .lista-nombres button, #lista-miembros button {
+  transition: transform 140ms var(--suave), opacity 140ms;
+}
+.jugar button:active, .btn-azul:active, .nav button:active, .pegar:active, .fab-mencion:active { transform: scale(0.94); }
+.reac:active { transform: scale(0.9); }
+.jugar .ico img, .jugar .ico .letra { transition: opacity 200ms; }
+
 @media (prefers-reduced-motion: reduce) {
   .burbuja, .interruptor::after { transition: none; }
+  *, *::before, *::after, .dlg[open]::backdrop { animation: none !important; transition: none !important; }
 }
 
 /* Foto de perfil en Juegos → Tú */
