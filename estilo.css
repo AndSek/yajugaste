@@ -124,7 +124,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   overflow-wrap: anywhere;
 }
 .msg.mio .burbuja { background: var(--azul); color: #fff; }
-.burbuja .quien { font-size: 12px; line-height: 15px; font-weight: 600; opacity: 0.75; }
+.burbuja .quien { font-size: 12px; line-height: 15px; font-weight: 600; opacity: 0.75; display: flex; justify-content: space-between; gap: 12px; }
+.burbuja .hora { font-weight: 400; font-variant-numeric: tabular-nums; }
 .mencion { font-weight: 700; color: var(--azul); }
 .mencion.a-mi { color: #B42318; }
 .msg.mio .mencion { color: #fff; }

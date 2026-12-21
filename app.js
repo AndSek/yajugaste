@@ -317,11 +317,15 @@
     vista.addEventListener('touchcancel', () => { if (t) { t.dx = 0; soltar(); } });
   })();
 
+  // Hora del mensaje, en Chile (Andro, 2026-12-21: nombre a la izquierda, hora a la derecha)
+  const fmtHora = new Intl.DateTimeFormat('es-CL', { timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const horaDe = (ts) => fmtHora.format(new Date(ts));
+
   function htmlMensaje(p) {
     const mio = p.autor === st.yo;
     return '<div class="msg' + (mio ? ' mio' : '') + (st.flash === p.id ? ' flash' : '') + '" id="p-' + p.id + '">' +
       av(p.autor) +
-      '<div class="burbuja"><div class="quien">' + esc(p.autor) + '</div>' + htmlCita(p) + '<div>' + conMenciones(p.texto) + '</div></div>' +
+      '<div class="burbuja"><div class="quien"><span>' + esc(p.autor) + '</span><span class="hora">' + horaDe(p.ts) + '</span></div>' + htmlCita(p) + '<div>' + conMenciones(p.texto) + '</div></div>' +
       '<button type="button" class="responder" data-acc="responder" data-id="' + p.id + '" aria-label="Responder a ' + esc(p.autor) + '" title="Responder">' + iconoResponder + '</button>' +
       '</div>';
   }
