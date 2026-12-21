@@ -141,9 +141,9 @@
     return limpio || p.texto;
   }
 
-  // Puntajes que destacan (Andro, 2026-12-21), para que se arme conversación:
-  // 1) el mejor o el peor del grupo en ese juego en los últimos 30 días (con al menos 3 puntajes antes, de 2 personas o más);
-  // 2) si no, el mejor o el peor del propio jugador en 30 días (con al menos 3 suyos antes).
+  // Puntajes que destacan (Andro, 2026-12-21), para que se arme conversación. Tres niveles y se muestra el más alto:
+  // récord (todo lo cargado), del mes (30 días) y de la semana (desde el lunes).
+  // Primero contra el grupo (al menos 3 puntajes antes, de 2 personas o más); si no, contra el propio jugador (al menos 3 suyos antes).
   // Se compara solo contra lo publicado antes, así la etiqueta no cambia después. Empatar no cuenta.
   function destacado(p) {
     if (p.tipo !== 'resultado' || !p.juego || p.puntaje == null) return null;
@@ -151,20 +151,34 @@
     const nombre = j ? j.nombre : p.juego;
     const val = (x) => x.puntaje / (x.max || 1);
     const d0 = new Date(p.dia + 'T12:00:00Z'); d0.setUTCDate(d0.getUTCDate() - 29);
-    const desde = d0.toISOString().slice(0, 10);
-    const antes = Datos.posts().filter((x) => x.tipo === 'resultado' && x.juego === p.juego && x.puntaje != null &&
-      x.id !== p.id && x.dia >= desde && x.dia <= p.dia && x.ts < p.ts).map((x) => ({ a: x.autor, v: val(x) }));
+    const niveles = [
+      { desde: '0000', mejor: 'Récord', peor: 'Peor', fin: ' de la historia' },
+      { desde: d0.toISOString().slice(0, 10), mejor: 'Mejor', peor: 'Peor', fin: ' del mes' },
+      { desde: lunesDe(p.dia), mejor: 'Mejor', peor: 'Peor', fin: ' de la semana' },
+    ];
+    const todos = Datos.posts().filter((x) => x.tipo === 'resultado' && x.juego === p.juego && x.puntaje != null &&
+      x.id !== p.id && x.dia <= p.dia && x.ts < p.ts).map((x) => ({ a: x.autor, v: val(x), dia: x.dia }));
     const v = val(p);
-    const mio = p.autor === st.yo;
-    if (antes.length >= 3 && new Set(antes.map((x) => x.a)).size >= 2) {
-      const vs = antes.map((x) => x.v);
-      if (v > Math.max(...vs)) return { tipo: 'top', txt: 'Mejor ' + nombre + ' del mes' };
-      if (v < Math.min(...vs)) return { tipo: 'fondo', txt: 'Peor ' + nombre + ' del mes' };
+    const quien = p.autor === st.yo ? 'Tu' : 'Su';
+    const comparar = (lista) => {
+      const vs = lista.map((x) => x.v);
+      if (v > Math.max(...vs)) return 'top';
+      if (v < Math.min(...vs)) return 'fondo';
+      return null;
+    };
+    for (const n of niveles) {
+      const antes = todos.filter((x) => x.dia >= n.desde);
+      if (antes.length < 3 || new Set(antes.map((x) => x.a)).size < 2) continue;
+      const t = comparar(antes);
+      if (t === 'top') return { tipo: 'top', txt: n.desde === '0000' ? 'Récord del grupo en ' + nombre : 'Mejor ' + nombre + n.fin };
+      if (t === 'fondo') return { tipo: 'fondo', txt: 'Peor ' + nombre + n.fin };
     }
-    const suyos = antes.filter((x) => x.a === p.autor).map((x) => x.v);
-    if (suyos.length >= 3) {
-      if (v > Math.max(...suyos)) return { tipo: 'top', txt: (mio ? 'Tu' : 'Su') + ' mejor ' + nombre + ' del mes' };
-      if (v < Math.min(...suyos)) return { tipo: 'fondo', txt: (mio ? 'Tu' : 'Su') + ' peor ' + nombre + ' del mes' };
+    for (const n of niveles) {
+      const suyos = todos.filter((x) => x.dia >= n.desde && x.a === p.autor);
+      if (suyos.length < 3) continue;
+      const t = comparar(suyos);
+      if (t === 'top') return { tipo: 'top', txt: n.desde === '0000' ? quien + ' récord en ' + nombre : quien + ' mejor ' + nombre + n.fin };
+      if (t === 'fondo') return { tipo: 'fondo', txt: quien + ' peor ' + nombre + n.fin };
     }
     return null;
   }
