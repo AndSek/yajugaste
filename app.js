@@ -17,7 +17,7 @@
   const hoy = () => fechaCL(new Date());
 
   const st = {
-    tab: 'hoy',
+    tab: ['hoy', 'stats', 'juegos'].includes(sessionStorage.getItem('yj-tab')) ? sessionStorage.getItem('yj-tab') : 'hoy', // vuelve a la pestaña donde estabas si la app se recargó
     yo: localStorage.getItem('yj-yo') || '',
     respondiendo: null, // id del post
     abierto: null, // id del juego abierto
@@ -28,6 +28,8 @@
     vistas: new Set(JSON.parse(localStorage.getItem('yj-menciones-vistas') || '[]')),
     notif: Object.assign(Object.fromEntries(NOTIFS.map((n) => [n[0], n[2]])), JSON.parse(localStorage.getItem('yj-notif') || 'null') || {}), // un aviso nuevo parte con su valor por defecto
   };
+
+  sessionStorage.removeItem('yj-tab');
 
   // ---------- Ayudas de datos ----------
   const juegos = () => Datos.juegos();
@@ -972,11 +974,19 @@
     navigator.serviceWorker.register('sw.js').then((reg) => {
       document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
     }).catch(() => {});
-    let recargada = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!habiaVersion || recargada) return;
+    // Nunca recarga mientras la estás usando (Andro, 2026-12-21: "se refrescan en la mitad"): la versión nueva
+    // queda esperando y se carga cuando sales de la app; al volver, abre en la misma pestaña.
+    let recargada = false, porRecargar = false;
+    const recargar = () => {
+      if (recargada) return;
       recargada = true;
+      sessionStorage.setItem('yj-tab', st.tab);
       location.reload();
+    };
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!habiaVersion) return;
+      if (document.hidden) recargar(); else porRecargar = true;
     });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && porRecargar) recargar(); });
   }
 })();
