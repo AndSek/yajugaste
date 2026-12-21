@@ -2,9 +2,11 @@
 // Formatos tomados de resultados reales que pegó Andro el 2026-12-20 (ver CLAUDE.md del proyecto).
 
 const JUEGOS_BASE = [
-  { id: 'krillion', nombre: 'Krillion', url: 'https://krillion.io', max: 700, base: true, icono: 'juegos/krillion.png' },
-  { id: 'sizeitup', nombre: 'Size It Up', url: 'https://magnitudle.com/size-it-up', max: 500, base: true, icono: 'juegos/sizeitup.png' },
-  { id: 'timeguessr', nombre: 'TimeGuessr', url: 'https://timeguessr.com', max: 50000, base: true, icono: 'juegos/timeguessr.png' },
+  // zona: dónde cambia el juego a medianoche; ancla: [número, día] para sacar el día de cada número (Andro, 2026-12-21).
+  // Krillion cambia a medianoche de Nueva York (beebom.com y bo3.gg); Size It Up y TimeGuessr, supuesto Chile; anclas vistas en sus sitios el 2026-12-21.
+  { id: 'krillion', nombre: 'Krillion', url: 'https://krillion.io', max: 700, base: true, icono: 'juegos/krillion.png', zona: 'America/New_York', ancla: [158, '2026-12-20'] },
+  { id: 'sizeitup', nombre: 'Size It Up', url: 'https://magnitudle.com/size-it-up', max: 500, base: true, icono: 'juegos/sizeitup.png', zona: 'America/Santiago', ancla: [134, '2026-12-21'] },
+  { id: 'timeguessr', nombre: 'TimeGuessr', url: 'https://timeguessr.com', max: 50000, base: true, icono: 'juegos/timeguessr.png', zona: 'America/Santiago', ancla: [1300, '2026-12-21'] },
 ];
 
 // "32,796" -> 32796

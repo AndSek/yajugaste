@@ -37,9 +37,34 @@
     const i = miembros().findIndex((m) => m.nombre === nombre);
     return COLORES[(i < 0 ? 0 : i) % COLORES.length];
   };
-  const postsHoy = () => Datos.posts().filter((p) => p.dia === hoy()).sort((a, b) => a.ts - b.ts);
-  const jugadosHoy = (quien) => new Set(postsHoy().filter((p) => p.tipo === 'resultado' && p.autor === quien && p.juego).map((p) => p.juego));
-  const oculto = (p) => p.tipo === 'resultado' && p.juego && p.dia === hoy() && p.autor !== st.yo && !jugadosHoy(st.yo).has(p.juego);
+  // Cada juego tiene su propio día (Andro, 2026-12-21: Krillion cambia a medianoche de Nueva York, no de Chile).
+  // El día de un resultado sale de su número (ancla en lectores.js); el día actual de un juego, de su zona,
+  // o del resultado más nuevo del grupo si alguien ya pegó el siguiente (sin pasar de mañana).
+  const sumarDias = (dia, n) => { const d = new Date(dia + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const fechaEn = (zona, d) => new Intl.DateTimeFormat('en-CA', { timeZone: zona, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  let cacheDia = { k: '', m: {} };
+  function diaJuego(id) {
+    const k = Datos.posts().length + '|' + Math.floor(Date.now() / 60000);
+    if (cacheDia.k !== k) cacheDia = { k, m: {} };
+    if (cacheDia.m[id]) return cacheDia.m[id];
+    const j = juegoDe(id);
+    let dia = fechaEn((j && j.zona) || 'America/Santiago', new Date());
+    const tope = sumarDias(hoy(), 1);
+    Datos.posts().forEach((p) => { if (p.tipo === 'resultado' && p.juego === id && p.dia > dia && p.dia <= tope) dia = p.dia; });
+    return (cacheDia.m[id] = dia);
+  }
+  function diaDelResultado(r) {
+    const j = juegoDe(r.juego);
+    if (j && j.ancla && r.numero != null) {
+      const d = sumarDias(j.ancla[1], r.numero - j.ancla[0]);
+      if (d >= sumarDias(hoy(), -1) && d <= sumarDias(hoy(), 1)) return d;
+    }
+    return r.juego ? diaJuego(r.juego) : hoy();
+  }
+  // Hoy: los mensajes de hoy y los resultados del día actual de cada juego
+  const postsHoy = () => Datos.posts().filter((p) => p.dia === hoy() || (p.tipo === 'resultado' && p.juego && p.dia === diaJuego(p.juego))).sort((a, b) => a.ts - b.ts);
+  const jugadosHoy = (quien) => new Set(Datos.posts().filter((p) => p.tipo === 'resultado' && p.autor === quien && p.juego && p.dia === diaJuego(p.juego)).map((p) => p.juego));
+  const oculto = (p) => p.tipo === 'resultado' && p.juego && p.autor !== st.yo && p.dia === diaJuego(p.juego) && !jugadosHoy(st.yo).has(p.juego);
   const etiquetaJuego = (p) => {
     const j = juegoDe(p.juego);
     if (!j) return 'Resultado';
@@ -368,8 +393,8 @@
     const jugados = jugadosHoy(st.yo);
     const total = miembros().length;
     h += '<h2>Hoy</h2><div class="grilla3">';
-    juegos().filter((j) => j.base || grupos[hoy() + '|' + j.id]).forEach((j) => {
-      const g = grupos[hoy() + '|' + j.id] || [];
+    juegos().filter((j) => j.base || grupos[diaJuego(j.id) + '|' + j.id]).forEach((j) => {
+      const g = grupos[diaJuego(j.id) + '|' + j.id] || [];
       const tapa = !jugados.has(j.id);
       const ico = j.icono ? '<img class="mini-ico" src="' + esc(j.icono) + '" alt="">' : '<span class="mini-ico letra" style="background:' + COLORES[3 % COLORES.length] + '">' + esc(j.nombre[0]) + '</span>';
       h += '<div class="mini' + (g.length ? '' : ' vacio-j') + '">' + ico + '<span class="etq">' + esc(j.nombre) + '</span>';
@@ -377,7 +402,7 @@
         h += '<span class="chico">Nadie todavía</span>';
       } else {
         const top = g.reduce((a, b) => (b.puntaje > a.puntaje ? b : a));
-        const ganadores = [...gana[hoy() + '|' + j.id]];
+        const ganadores = [...gana[diaJuego(j.id) + '|' + j.id]];
         const quien = ganadores.length > 1 ? 'Empate' : ganadores[0];
         h += '<span class="quien' + (tapa ? ' tapado' : '') + '">' + (tapa || ganadores.length > 1 ? '' : av(quien)) + '<span>' + esc(tapa ? 'Oculto' : quien === st.yo ? 'Tú' : quien) + '</span></span>';
         h += '<span class="num' + (tapa ? ' tapado' : '') + '">' + (tapa ? '000' : fmt(top.puntaje)) + '<span class="gris">/' + fmt(top.max) + '</span></span>';
@@ -386,7 +411,7 @@
       h += '<span class="chico">' + g.length + ' de ' + total + ' jugaron</span></div>';
     });
     h += '</div>';
-    if (juegos().some((j) => !jugados.has(j.id) && (grupos[hoy() + '|' + j.id] || []).length)) {
+    if (juegos().some((j) => !jugados.has(j.id) && (grupos[diaJuego(j.id) + '|' + j.id] || []).length)) {
       h += '<p class="nota">Lo tapado se ve cuando juegues ese juego.</p>';
     }
 
@@ -641,8 +666,9 @@
     if (!st.yo) { st.pendiente = texto; pedirNombre(); return; }
     const r = leerResultado(texto, juegos());
     const j = juegoDe(r.juego);
-    if (j && jugadosHoy(st.yo).has(j.id)) { avisar('Ya anotaste tu ' + j.nombre + ' de hoy'); return; }
-    Datos.publicar({ tipo: 'resultado', dia: hoy(), autor: st.yo, juego: r.juego, numero: r.numero, puntaje: r.puntaje, max: r.max, rondas: r.rondas || null, texto });
+    const dia = diaDelResultado(r);
+    if (j && Datos.posts().some((p) => p.tipo === 'resultado' && p.autor === st.yo && p.juego === j.id && p.dia === dia)) { avisar('Ya anotaste tu ' + j.nombre + (r.numero != null ? ' #' + r.numero : ' de hoy')); return; }
+    Datos.publicar({ tipo: 'resultado', dia, autor: st.yo, juego: r.juego, numero: r.numero, puntaje: r.puntaje, max: r.max, rondas: r.rondas || null, texto });
     st.tab = 'hoy';
     st.abierto = null;
     $('#volver').hidden = true;
@@ -864,8 +890,10 @@
   });
 
   // A medianoche cambia el día del hilo
-  let diaActual = hoy();
-  setInterval(() => { if (hoy() !== diaActual) { diaActual = hoy(); pintar(); } }, 60000);
+  // Se repinta cuando cambia el día en Chile o el de algún juego (Krillion cambia a las 2:00 o 1:00 de Chile)
+  const claveDias = () => hoy() + juegos().map((j) => diaJuego(j.id)).join();
+  let diaActual = claveDias();
+  setInterval(() => { const k = claveDias(); if (k !== diaActual) { diaActual = k; pintar(); } }, 60000);
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     // Se actualiza sola: al volver a la app busca versión nueva y, si la hay, recarga una vez
