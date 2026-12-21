@@ -7,6 +7,7 @@
     ['men', 'Cuando te etiquetan', true],
     ['rem', 'Recordatorio a las 22:00 si no has jugado', true],
     ['msg', 'Mensajes del chat (máximo uno cada 30 min)', true],
+    ['rec', 'Récords y lo mejor o peor del mes (máximo uno al día)', true],
   ];
 
   const $ = (s) => document.querySelector(s);
@@ -25,7 +26,7 @@
     cargando: Datos.tieneGrupo,
     pendiente: null, // resultado que llegó antes de elegir nombre
     vistas: new Set(JSON.parse(localStorage.getItem('yj-menciones-vistas') || '[]')),
-    notif: JSON.parse(localStorage.getItem('yj-notif') || 'null') || Object.fromEntries(NOTIFS.map((n) => [n[0], n[2]])),
+    notif: Object.assign(Object.fromEntries(NOTIFS.map((n) => [n[0], n[2]])), JSON.parse(localStorage.getItem('yj-notif') || 'null') || {}), // un aviso nuevo parte con su valor por defecto
   };
 
   // ---------- Ayudas de datos ----------
@@ -474,7 +475,7 @@
       const j = sub.toJSON();
       const { error } = await Datos.sb.rpc('yj_suscribir', {
         p_endpoint: j.endpoint, p_autor: st.yo, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth,
-        p_men: !!st.notif.men, p_rem: !!st.notif.rem, p_msg: !!st.notif.msg,
+        p_men: !!st.notif.men, p_rem: !!st.notif.rem, p_msg: !!st.notif.msg, p_rec: st.notif.rec !== false,
       });
       st.avisosError = error ? 'No se pudieron guardar los avisos. Prueba de nuevo.' : '';
       st.avisosOk = !error;
