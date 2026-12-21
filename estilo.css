@@ -161,7 +161,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   height: 26px; padding: 0 8px; font-size: 12px; display: flex; align-items: center; gap: 3px;
 }
 .reac[aria-pressed="true"] { border-color: var(--azul); background: var(--azul-claro); }
-.reac.mas { color: var(--gris); }
+.reac.vacia { background: transparent; border-color: var(--linea, #E3E5EC); filter: grayscale(0.35); opacity: 0.75; }
 .res-pie .esp { flex: 1; }
 
 /* Stats */

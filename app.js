@@ -170,10 +170,10 @@
     const chips = EMOJIS.map((e) => {
       const de = reacs.filter((r) => r.emoji === e);
       const mia = de.some((r) => r.autor === st.yo);
-      if (!de.length && st.picker !== p.id) return '';
-      return '<button type="button" class="reac" data-acc="reaccionar" data-id="' + p.id + '" data-e="' + e + '" aria-pressed="' + mia + '">' + e + (de.length ? '<span class="num">' + de.length + '</span>' : '') + '</button>';
+      // los 4 emojis siempre a la vista (Andro, 2026-12-21: el + no se entendía); los sin reacciones, más suaves
+      return '<button type="button" class="reac' + (de.length ? '' : ' vacia') + '" data-acc="reaccionar" data-id="' + p.id + '" data-e="' + e + '" aria-pressed="' + mia + '">' + e + (de.length ? '<span class="num">' + de.length + '</span>' : '') + '</button>';
     }).join('');
-    const mas = st.picker === p.id ? '' : '<button type="button" class="reac mas" data-acc="picker" data-id="' + p.id + '" aria-label="Reaccionar">+</button>';
+    const mas = '';
 
     return '<article class="res' + (mio ? ' mio' : '') + (st.flash === p.id ? ' flash' : '') + '" id="p-' + p.id + '">' +
       '<div class="res-cab"><span class="av" style="background:' + colorDe(p.autor) + '">' + esc(p.autor[0]) + '</span>' +
