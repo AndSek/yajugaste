@@ -173,7 +173,7 @@
   // Primero contra el grupo (al menos 3 puntajes antes, de 2 personas o más); si no, contra el propio jugador (al menos 3 suyos antes).
   // Se compara solo contra lo publicado antes, así la etiqueta no cambia después. Empatar no cuenta.
   function destacado(p) {
-    if (p.tipo !== 'resultado' || !p.juego || p.puntaje == null) return null;
+    if (p.tipo !== 'resultado' || !p.juego || !p.puntaje) return null; // un 0 no destaca ni cuenta para comparar
     const j = juegoDe(p.juego);
     const nombre = j ? j.nombre : p.juego;
     const val = (x) => x.puntaje / (x.max || 1);
@@ -183,7 +183,7 @@
       { desde: d0.toISOString().slice(0, 10), mejor: 'Mejor', peor: 'Peor', fin: ' del mes' },
       { desde: lunesDe(p.dia), mejor: 'Mejor', peor: 'Peor', fin: ' de la semana' },
     ];
-    const todos = Datos.posts().filter((x) => x.tipo === 'resultado' && x.juego === p.juego && x.puntaje != null &&
+    const todos = Datos.posts().filter((x) => x.tipo === 'resultado' && x.juego === p.juego && x.puntaje > 0 &&
       x.id !== p.id && x.dia <= p.dia && x.ts < p.ts).map((x) => ({ a: x.autor, v: val(x), dia: x.dia }));
     const v = val(p);
     const quien = p.autor === st.yo ? 'Tu' : 'Su';
@@ -385,9 +385,9 @@
   function htmlMensaje(p) {
     const mio = p.autor === st.yo;
     return '<div class="msg' + (mio ? ' mio' : '') + (st.flash === p.id ? ' flash' : '') + '" id="p-' + p.id + '">' +
-      av(p.autor) +
+      '<span class="toca-av"' + tocable(p.autor) + '>' + av(p.autor) + '</span>' +
       (st.picker === p.id ? '<div class="msg-picker" role="menu">' + EMOJIS.map((e) => '<button type="button" class="reac" data-acc="reaccionar" data-id="' + p.id + '" data-e="' + e + '" aria-label="Reaccionar ' + e + '">' + e + '</button>').join('') + '</div>' : '') +
-      '<div class="burbuja"><div class="quien"><span>' + esc(p.autor) + '</span><span class="hora">' + horaDe(p.ts) + '</span></div>' + htmlCita(p) + '<div>' + conMenciones(p.texto) + '</div>' + reacsMensaje(p) + '</div>' +
+      '<div class="burbuja"><div class="quien"><span' + tocable(p.autor) + '>' + esc(p.autor) + '</span><span class="hora">' + horaDe(p.ts) + '</span></div>' + htmlCita(p) + '<div>' + conMenciones(p.texto) + '</div>' + reacsMensaje(p) + '</div>' +
       '<button type="button" class="responder" data-acc="responder" data-id="' + p.id + '" aria-label="Responder a ' + esc(p.autor) + '" title="Responder">' + iconoResponder + '</button>' +
       '</div>';
   }
@@ -460,8 +460,8 @@
     const d = tapa ? null : destacado(p);
     return '<article class="res' + (mio ? ' mio' : '') + (d ? ' dest ' + d.tipo : '') + (st.flash === p.id ? ' flash' : '') + '" id="p-' + p.id + '">' +
       (d ? '<div class="res-dest">' + esc(d.txt) + '</div>' : '') +
-      '<div class="res-cab">' + av(p.autor) +
-      '<span class="res-quien"><b>' + esc(p.autor) + '</b> <span class="gris">· ' + icoJuego(p.juego) + esc(etiquetaJuego(p)) + '</span></span>' + rango + pts + '</div>' +
+      '<div class="res-cab"><span class="toca-av"' + tocable(p.autor) + '>' + av(p.autor) + '</span>' +
+      '<span class="res-quien"><b' + tocable(p.autor) + '>' + esc(p.autor) + '</b> <span class="gris">· ' + icoJuego(p.juego) + esc(etiquetaJuego(p)) + '</span></span>' + rango + pts + '</div>' +
       cuerpo +
       '<div class="res-pie">' + chips + mas + '<span class="esp"></span>' +
       '<button type="button" class="responder" data-acc="responder" data-id="' + p.id + '" aria-label="Responder a ' + esc(p.autor) + '" title="Responder">' + iconoResponder + '</button></div>' +
@@ -476,22 +476,52 @@
     $('#resp-cita').textContent = textoCita(p);
   }
 
-  // Resultados de hoy de un juego: se abre tocando su tarjeta en Stats (Andro, 2026-12-21)
-  function verJuegoHoy(id) {
+  // ---------- Ficha de un juego y ficha de una persona ----------
+  // Atributos para que un nombre o una foto abra la ficha de esa persona. No es un <button> para no
+  // cortar el deslizar para responder, que ignora los botones.
+  const tocable = (n) => ' data-acc="verjugador" data-n="' + esc(n) + '" role="button" tabindex="0" aria-label="Ver los puntajes de ' + esc(n) + '"';
+  const diaCorto = (dia) => new Intl.DateTimeFormat('es-CL', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(new Date(dia + 'T12:00:00Z')).replace('.', '');
+  // Puntajes que cuentan para récords y promedios. Los de hoy de un juego que no has jugado quedan fuera, para no adelantar nada,
+  // y los puntajes de 0 también: son casos raros que ensucian el peor y el promedio (Andro, 2026-12-22).
+  const puntajesDe = (id) => Datos.posts().filter((p) => p.tipo === 'resultado' && p.juego === id && p.puntaje > 0 && !oculto(p));
+  // Mejor, peor y promedio de una lista de resultados. En empate vale el primero que lo logró.
+  function resumen(lista) {
+    if (!lista.length) return null;
+    return {
+      mejor: lista.reduce((a, b) => (b.puntaje > a.puntaje ? b : a)),
+      peor: lista.reduce((a, b) => (b.puntaje < a.puntaje ? b : a)),
+      promedio: Math.round(lista.reduce((t, p) => t + p.puntaje, 0) / lista.length),
+      veces: lista.length,
+    };
+  }
+
+  // Se abre tocando la tarjeta de un juego en Stats (parte en Hoy) o su fila en Juegos (parte en Récords)
+  function verJuego(id, cual) {
     const j = juegoDe(id);
     if (!j) return;
-    const dia = diaJuego(id);
-    const res = Datos.posts().filter((p) => p.tipo === 'resultado' && p.juego === id && p.dia === dia && p.puntaje != null)
+    const dlg = $('#dlg-juego');
+    dlg.setAttribute('aria-label', j.nombre);
+    $('#ver-juego').innerHTML = '<h2>' + esc(j.nombre) + '</h2><div class="segmento">' +
+      [['hoy', 'Hoy'], ['records', 'Récords']].map(([k, t]) => '<button type="button" data-ver="' + k + '" aria-pressed="' + (k === cual) + '">' + t + '</button>').join('') + '</div>' +
+      (cual === 'records' ? htmlRecords(j) : htmlJuegoHoy(j)) +
+      '<div class="dlg-botones"><button type="button" class="btn-gris" id="juego-cerrar">Cerrar</button></div>';
+    $('#ver-juego').querySelectorAll('[data-ver]').forEach((b) => { b.onclick = () => verJuego(id, b.dataset.ver); });
+    $('#juego-cerrar').onclick = () => dlg.close();
+    if (!dlg.open) dlg.showModal();
+  }
+
+  function htmlJuegoHoy(j) {
+    const res = Datos.posts().filter((p) => p.tipo === 'resultado' && p.juego === j.id && p.dia === diaJuego(j.id) && p.puntaje != null)
       .sort((a, b) => b.puntaje - a.puntaje || a.ts - b.ts);
-    const tapa = !jugadosHoy(st.yo).has(id);
-    const num = res.find((p) => p.numero) ? ' #' + res.find((p) => p.numero).numero : '';
-    let h = '<h2>' + esc(j.nombre) + num + '</h2><p class="gris">' + (res.length ? res.length + ' de ' + miembros().length + ' jugaron hoy' : 'Nadie ha jugado todavía') + '</p>';
+    const tapa = !jugadosHoy(st.yo).has(j.id);
+    const conNumero = res.find((p) => p.numero);
+    let h = '<p class="gris">' + (conNumero ? '#' + conNumero.numero + ' · ' : '') + (res.length ? res.length + ' de ' + miembros().length + ' jugaron hoy' : 'Nadie ha jugado todavía') + '</p>';
     if (tapa && res.length) h += '<p class="gris">Los puntajes se ven cuando lo juegues.</p>';
     h += '<div class="ranking">';
     let lugar = 0, prev = null;
     res.forEach((p, k) => {
       if (p.puntaje !== prev) { lugar = k + 1; prev = p.puntaje; }
-      h += '<div class="rk-fila' + (p.autor === st.yo ? ' yo' : '') + '"><span class="rk-l num">' + (tapa ? '' : lugar) + '</span>' + av(p.autor) +
+      h += '<div class="rk-fila' + (p.autor === st.yo ? ' yo' : '') + '"' + tocable(p.autor) + '><span class="rk-l num">' + (tapa ? '' : lugar) + '</span>' + av(p.autor) +
         '<span class="rk-n">' + esc(p.autor === st.yo ? 'Tú' : p.autor) + '</span>' +
         (tapa ? '<span class="rk-p">Oculto</span>' :
           (j.id === 'krillion' ? '<span class="rk-r">' + rangoKrillion(p.puntaje) + '</span>' : '') +
@@ -499,12 +529,57 @@
     });
     const faltan = miembros().map((m) => m.nombre).filter((n) => !res.some((p) => p.autor === n));
     faltan.forEach((n) => {
-      h += '<div class="rk-fila falta"><span class="rk-l"></span>' + av(n) + '<span class="rk-n">' + esc(n === st.yo ? 'Tú' : n) + '</span><span class="rk-p">Falta</span></div>';
+      h += '<div class="rk-fila falta"' + tocable(n) + '><span class="rk-l"></span>' + av(n) + '<span class="rk-n">' + esc(n === st.yo ? 'Tú' : n) + '</span><span class="rk-p">Falta</span></div>';
     });
-    h += '</div><div class="dlg-botones"><button type="button" class="btn-gris" id="juego-cerrar">Cerrar</button></div>';
-    $('#ver-juego').innerHTML = h;
-    $('#juego-cerrar').onclick = () => $('#dlg-juego').close();
-    $('#dlg-juego').showModal();
+    return h + '</div>';
+  }
+
+  // Récord y peor puntaje del grupo, y el mejor de cada persona
+  function htmlRecords(j) {
+    const todos = puntajesDe(j.id);
+    const g = resumen(todos);
+    if (!g) return '<p class="gris">Todavía no hay puntajes para mostrar.</p>';
+    const caja = (clase, titulo, p) => '<div class="rec-caja ' + clase + '"' + tocable(p.autor) + '><span class="rec-t">' + titulo + '</span>' +
+      '<b class="num">' + fmt(p.puntaje) + '</b><span class="rec-q">' + av(p.autor) + '<span>' + esc(p.autor === st.yo ? 'Tú' : p.autor) + '</span></span>' +
+      '<span class="gris">' + diaCorto(p.dia) + '</span></div>';
+    const mejores = [...new Set(todos.map((p) => p.autor))].map((n) => resumen(todos.filter((p) => p.autor === n)).mejor)
+      .sort((a, b) => b.puntaje - a.puntaje || a.ts - b.ts);
+    return '<div class="rec-cajas">' + caja('top', 'Récord del grupo', g.mejor) + caja('fondo', 'Peor puntaje', g.peor) + '</div>' +
+      '<h3>El mejor de cada uno</h3><div class="ranking">' + mejores.map((p) =>
+      '<div class="rk-fila' + (p.autor === st.yo ? ' yo' : '') + '"' + tocable(p.autor) + '><span class="rk-l num">' + (1 + mejores.filter((x) => x.puntaje > p.puntaje).length) + '</span>' + av(p.autor) +
+        '<span class="rk-n">' + esc(p.autor === st.yo ? 'Tú' : p.autor) + '</span><span class="rk-p">' + diaCorto(p.dia) + '</span>' +
+        '<b class="rk-p num">' + fmt(p.puntaje) + '<span class="gris">/' + fmt(p.max) + '</span></b></div>').join('') + '</div>' + notaOcultos([j.id]);
+  }
+
+  // Avisa que falta lo de hoy cuando hay algo tapado
+  function notaOcultos(ids, autor) {
+    const hay = Datos.posts().some((p) => ids.includes(p.juego) && (!autor || p.autor === autor) && oculto(p));
+    return hay ? '<p class="nota">Lo de hoy se suma cuando juegues ' + (ids.length > 1 ? 'ese juego' : 'el tuyo') + '.</p>' : '';
+  }
+
+  // Peor, promedio y mejor de una persona en cada juego, sobre una barra que va de 0 al máximo
+  function verJugador(nombre) {
+    const dlg = $('#dlg-jugador');
+    dlg.setAttribute('aria-label', 'Puntajes de ' + nombre);
+    const lista = juegos().filter((j) => j.base || puntajesDe(j.id).length);
+    let h = '<div class="jg-cab">' + av(nombre, true) + '<h2>' + esc(nombre) + (nombre === st.yo ? ' <span class="gris">(tú)</span>' : '') + '</h2></div><div class="jg-lista">';
+    lista.forEach((j) => {
+      const r = resumen(puntajesDe(j.id).filter((p) => p.autor === nombre));
+      h += '<section class="jg"><div class="jg-t">' + icoJuego(j.id) + '<b>' + esc(j.nombre) + '</b><span class="gris">' +
+        (r ? r.veces + (r.veces === 1 ? ' vez' : ' veces') : 'Sin puntajes') + '</span></div>';
+      if (r) {
+        const max = r.mejor.max || r.mejor.puntaje || 1;
+        const pc = (n) => Math.min(100, n / max * 100);
+        h += '<div class="jg-barra" aria-hidden="true"><i style="left:' + pc(r.peor.puntaje) + '%;width:' + (pc(r.mejor.puntaje) - pc(r.peor.puntaje)) + '%"></i><em style="left:' + pc(r.promedio) + '%"></em></div>' +
+          '<div class="jg-num">' + [['Peor', r.peor.puntaje], ['Promedio', r.promedio], ['Mejor', r.mejor.puntaje]].map(([t, n]) =>
+          '<span><small>' + t + '</small><b class="num">' + fmt(n) + '</b></span>').join('') + '</div>';
+      }
+      h += '</section>';
+    });
+    h += '</div>' + notaOcultos(lista.map((j) => j.id), nombre) + '<div class="dlg-botones"><button type="button" class="btn-gris" id="jugador-cerrar">Cerrar</button></div>';
+    $('#ver-jugador').innerHTML = h;
+    $('#jugador-cerrar').onclick = () => dlg.close();
+    if (!dlg.open) dlg.showModal();
   }
 
   // ---------- Stats ----------
@@ -572,13 +647,13 @@
     [1, 0, 2].filter((i) => tabla[i]).forEach((i) => {
       const [n, p] = tabla[i];
       const pu = Math.min(puesto(i), 3);
-      h += '<div class="grada' + (pu === 1 && p > 0 ? ' lider' : '') + '"><span class="podio-av">' + av(n) + '</span><span class="podio-n">' + nom(n) + '</span>' +
+      h += '<div class="grada' + (pu === 1 && p > 0 ? ' lider' : '') + '"' + tocable(n) + '><span class="podio-av">' + av(n) + '</span><span class="podio-n">' + nom(n) + '</span>' +
         '<div class="escalon ' + medalla[pu] + '" style="height:' + alto[pu] + 'px"><b class="num">' + p + '</b><small>' + (p === 1 ? 'pt' : 'pts') + '</small></div></div>';
     });
     h += '</div>';
     if (tabla.length > 3) {
       h += '<div class="podio-resto">' + tabla.slice(3).map(([n, p], k) =>
-        '<div class="podio-fila"><span class="num">' + puesto(k + 3) + '</span>' + av(n) + '<span class="pf-n">' + nom(n) + '</span><b class="num">' + p + '</b></div>').join('') + '</div>';
+        '<div class="podio-fila"' + tocable(n) + '><span class="num">' + puesto(k + 3) + '</span>' + av(n) + '<span class="pf-n">' + nom(n) + '</span><b class="num">' + p + '</b></div>').join('') + '</div>';
     }
     h += '</div>';
 
@@ -628,7 +703,9 @@
   function vistaJuegos() {
     let h = '<div class="juegos"><section><h2>Juegos del grupo</h2><div class="lista">';
     juegos().forEach((j) => {
-      h += '<div class="fila"><span class="t">' + esc(j.nombre) + '</span>' + (j.base ? '<span class="chip lee">Lee el puntaje</span>' : '<span class="chip texto">Se publica como texto</span>') + '</div>';
+      const g = resumen(puntajesDe(j.id));
+      h += '<button type="button" class="fila" data-acc="verrecords" data-id="' + esc(j.id) + '">' + icoJuego(j.id) + '<span class="t">' + esc(j.nombre) +
+        (g ? '<small>Récord: <b class="num">' + fmt(g.mejor.puntaje) + '</b> · ' + esc(g.mejor.autor === st.yo ? 'Tú' : g.mejor.autor) + '</small>' : '') + '</span>' + (j.base ? '<span class="chip lee">Lee el puntaje</span>' : '<span class="chip texto">Se publica como texto</span>') + '</button>';
     });
     // Los juegos nuevos los suma Andro a pedido (2026-12-21), con su lector de puntaje
     h += '</div><p class="nota">¿Falta un juego? Pídeselo a Andro.</p></section>';
@@ -959,7 +1036,13 @@
         break;
       }
       case 'verjuego':
-        verJuegoHoy(id);
+        verJuego(id, 'hoy');
+        break;
+      case 'verrecords':
+        verJuego(id, 'records');
+        break;
+      case 'verjugador':
+        if (Date.now() - (st.recienAbierto || 0) > 600) verJugador(b.dataset.n); // soltar después de dejar apretado un mensaje no cuenta
         break;
       case 'responder':
         responderA(id);
@@ -993,6 +1076,13 @@
         pedirNombre();
         break;
     }
+  });
+
+  // Con teclado, Enter o espacio abren la ficha igual que un toque
+  document.addEventListener('keydown', (e) => {
+    if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.matches('[data-acc="verjugador"]')) return;
+    e.preventDefault();
+    e.target.click();
   });
 
   $('#composer').addEventListener('submit', (e) => {
