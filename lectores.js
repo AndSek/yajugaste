@@ -4,10 +4,11 @@
 const JUEGOS_BASE = [
   // zona: dónde cambia el juego a medianoche; ancla: [número, día] para sacar el día de cada número (Andro, 2026-12-21).
   // Krillion cambia a medianoche de Nueva York (beebom.com y bo3.gg). Size It Up, a medianoche de la hora del teléfono (su código manda la zona del navegador; revisado 2026-12-21).
-  // TimeGuessr lo decide su servidor (/getDaily, sin zona): supuesto medianoche de Chile. Anclas vistas en sus sitios el 2026-12-21.
+  // TimeGuessr cambia a las 7:00 UTC (4:00 de Chile en verano, 3:00 en invierno): visto en su archivo el 2026-12-22 (el invierno, por thedailies.net). 'Etc/GMT+7' es UTC-7 fijo,
+  // sin cambio de hora: su medianoche son las 7:00 UTC. Anclas vistas en sus sitios el 2026-12-21.
   { id: 'krillion', nombre: 'Krillion', url: 'https://krillion.io', max: 700, base: true, icono: 'juegos/krillion.png', zona: 'America/New_York', ancla: [158, '2026-12-20'] },
   { id: 'sizeitup', nombre: 'Size It Up', url: 'https://magnitudle.com/size-it-up', max: 500, base: true, icono: 'juegos/sizeitup.png', zona: 'America/Santiago', ancla: [134, '2026-12-21'] },
-  { id: 'timeguessr', nombre: 'TimeGuessr', url: 'https://timeguessr.com', max: 50000, base: true, icono: 'juegos/timeguessr.png', zona: 'America/Santiago', ancla: [1300, '2026-12-21'] },
+  { id: 'timeguessr', nombre: 'TimeGuessr', url: 'https://timeguessr.com', max: 50000, base: true, icono: 'juegos/timeguessr.png', zona: 'Etc/GMT+7', ancla: [1300, '2026-12-21'] },
   // GeoGuessr Daily (Andro, 2026-12-21): trae la fecha en vez de número. 5 rondas de 5.000. Cambia a medianoche UTC
   // según techwiser.com y r/geochallenges (no hay fuente oficial): supuesto hasta verlo cambiar.
   { id: 'geoguessr', nombre: 'GeoGuessr', url: 'https://www.geoguessr.com/daily-challenges', max: 25000, base: true, icono: 'juegos/geoguessr.png', zona: 'UTC' },
