@@ -173,7 +173,7 @@
   // Primero contra el grupo (al menos 3 puntajes antes, de 2 personas o más); si no, contra el propio jugador (al menos 3 suyos antes).
   // Se compara solo contra lo publicado antes, así la etiqueta no cambia después. Empatar no cuenta.
   function destacado(p) {
-    if (p.tipo !== 'resultado' || !p.juego || p.puntaje == null) return null;
+    if (p.tipo !== 'resultado' || !p.juego || !p.puntaje) return null; // un 0 no destaca ni cuenta para comparar
     const j = juegoDe(p.juego);
     const nombre = j ? j.nombre : p.juego;
     const val = (x) => x.puntaje / (x.max || 1);
@@ -183,7 +183,7 @@
       { desde: d0.toISOString().slice(0, 10), mejor: 'Mejor', peor: 'Peor', fin: ' del mes' },
       { desde: lunesDe(p.dia), mejor: 'Mejor', peor: 'Peor', fin: ' de la semana' },
     ];
-    const todos = Datos.posts().filter((x) => x.tipo === 'resultado' && x.juego === p.juego && x.puntaje != null &&
+    const todos = Datos.posts().filter((x) => x.tipo === 'resultado' && x.juego === p.juego && x.puntaje > 0 &&
       x.id !== p.id && x.dia <= p.dia && x.ts < p.ts).map((x) => ({ a: x.autor, v: val(x), dia: x.dia }));
     const v = val(p);
     const quien = p.autor === st.yo ? 'Tu' : 'Su';
@@ -481,8 +481,9 @@
   // cortar el deslizar para responder, que ignora los botones.
   const tocable = (n) => ' data-acc="verjugador" data-n="' + esc(n) + '" role="button" tabindex="0" aria-label="Ver los puntajes de ' + esc(n) + '"';
   const diaCorto = (dia) => new Intl.DateTimeFormat('es-CL', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(new Date(dia + 'T12:00:00Z')).replace('.', '');
-  // Puntajes que cuentan para récords y promedios. Los de hoy de un juego que no has jugado quedan fuera, para no adelantar nada.
-  const puntajesDe = (id) => Datos.posts().filter((p) => p.tipo === 'resultado' && p.juego === id && p.puntaje != null && !oculto(p));
+  // Puntajes que cuentan para récords y promedios. Los de hoy de un juego que no has jugado quedan fuera, para no adelantar nada,
+  // y los puntajes de 0 también: son casos raros que ensucian el peor y el promedio (Andro, 2026-12-22).
+  const puntajesDe = (id) => Datos.posts().filter((p) => p.tipo === 'resultado' && p.juego === id && p.puntaje > 0 && !oculto(p));
   // Mejor, peor y promedio de una lista de resultados. En empate vale el primero que lo logró.
   function resumen(lista) {
     if (!lista.length) return null;
