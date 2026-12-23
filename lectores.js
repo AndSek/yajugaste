@@ -51,14 +51,28 @@ function leerTimeGuessr(t) {
   return { juego: 'timeguessr', numero: +m[1], puntaje: aNumero(m[2]), max: aNumero(m[3]) };
 }
 
-// "GeoGuessr Daily · 21/12/2026 · 15,289 🥈" y una fila de 10 cuadros por ronda (⬛ = vacío)
+// "GeoGuessr Daily · 21/12/2026 · 15,289 🥈" y una fila de 10 cuadros por ronda (⬛ = vacío).
+// Visto en el código de geoguessr.com (2026-12-23): la fecha sale como 21/12/2026, 12/21/2026 o 2026/12/21 según la
+// cuenta; los 25.000 perfectos van entre dos 🌟; y con el detalle activado, bajo cada fila va "3,123 pts · 80 km · …".
 function leerGeoGuessr(t) {
-  const m = t.match(/GeoGuessr\s*Daily\s*[·•\-–—]?\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\s*[·•\-–—]?\s*([\d.,]+)/i);
+  const m = t.match(/GeoGuessr\s*Daily\s*[·•\-–—]?\s*(\d{1,4})[/.\-](\d{1,2})[/.\-](\d{1,4})\s*[·•\-–—]?\s*🌟?\s*(\d{1,3}(?:[.,'’\u00a0\u202f ]\d{3})+|\d+)/iu);
   if (!m) return null;
-  let [d, mes] = [+m[1], +m[2]];
-  if (mes > 12 && d <= 12) [d, mes] = [mes, d]; // por si viene en formato de EE.UU.
-  const fecha = m[3] + '-' + String(mes).padStart(2, '0') + '-' + String(d).padStart(2, '0');
-  return { juego: 'geoguessr', numero: null, fecha, puntaje: aNumero(m[4]), max: 25000 };
+  const armar = (a, mes, d) => a + '-' + String(mes).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  // Con el año al final no se sabe si va primero el día o el mes: vale la fecha posible más cercana a hoy
+  const posibles = (m[1].length === 4 ? [armar(m[1], m[2], m[3])] : [armar(m[3], m[2], m[1]), armar(m[3], m[1], m[2])])
+    .filter((f) => !isNaN(Date.parse(f + 'T12:00:00Z')));
+  const lejos = (f) => Math.abs(Date.parse(f + 'T12:00:00Z') - Date.now());
+  const fecha = posibles.sort((a, b) => lejos(a) - lejos(b))[0] || null;
+  return { juego: 'geoguessr', numero: null, fecha, puntaje: Number(m[4].replace(/\D/g, '')), max: 25000 };
+}
+
+// El cuadro de mensaje junta todo en una línea: devuelve los saltos para poder leer las rondas
+function conSaltos(texto) {
+  const t = texto.replace(/\r\n?/g, '\n').trim();
+  if (t.includes('\n')) return t;
+  const k = t.match(/^(Krillion\s*#\s*\d+\s+\D*?)\s*([\d.,]+)\s+(\D+)$/i);
+  if (k) return k[1] + '\n' + k[2] + '\n\n' + k[3];
+  return t.replace(/\s+(?=[🟥🟧🟨🟩🟦🟪🟫⬛⬜]{5}|[🌎🌍🌏][🟥🟧🟨🟩🟦🟪🟫⬛⬜]|\d\uFE0F?\u20E3|Score:|https?:|www\.|──)/gu, '\n');
 }
 
 // Devuelve { juego, numero, puntaje, max, rondas }. Si no sabe leer el puntaje, puntaje = null
@@ -79,5 +93,5 @@ function leerResultado(texto, juegos) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { JUEGOS_BASE, leerResultado, rangoKrillion, aNumero };
+  module.exports = { JUEGOS_BASE, leerResultado, conSaltos, rangoKrillion, aNumero };
 }

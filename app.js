@@ -418,6 +418,9 @@
       // Cada fila de 10 cuadros es una ronda: los de color son lo que sumó (aprox. 500 puntos cada uno)
       // Solo se cuentan los cuadros: una ronda perfecta trae además un 🎯 al final
       const filas = t.split('\n').map((x) => [...x].filter((c) => /[⬛⬜🟥🟧🟨🟩🟦🟪🟫]/u.test(c))).filter((f) => f.length === 10);
+      // Con el detalle activado en GeoGuessr, bajo cada fila vienen los puntos de la ronda ("3,123 pts · …")
+      const pts = [...t.matchAll(/^\s*(\d{1,3}(?:[.,'’\u00a0\u202f ]\d{3})*)\s*\p{L}+\.?\s*·/gmu)].map((x) => Number(x[1].replace(/\D/g, '')));
+      if (filas.length && pts.length === filas.length) return pts.map((v) => ({ v, max: 5000, txt: fmt(v) }));
       return filas.length ? filas.map((f) => { const v = f.filter((c) => c !== '⬛').length; return { v, max: 10, txt: '' }; }) : null;
     }
     if (p.juego === 'krillion') {
@@ -441,7 +444,7 @@
       if (!rondas.length) return 'No pude leer las rondas, solo el puntaje.';
       if (rondas.length < n) return 'Solo aparecen ' + rondas.length + ' de ' + n + ' rondas.';
       if (rondas.length > n) return 'Aparecen ' + rondas.length + ' rondas y el juego tiene ' + n + '.';
-      if (!soloFilas && r.juego !== 'geoguessr') { // GeoGuessr no trae el puntaje de cada ronda
+      if (!soloFilas && !(r.juego === 'geoguessr' && rondas[0].max === 10)) { // GeoGuessr sin detalle no trae el puntaje de cada ronda
         const suma = rondas.reduce((a, x) => a + x.v, 0);
         if (suma !== r.puntaje) return 'Las rondas suman ' + fmt(suma) + ' y el puntaje dice ' + fmt(r.puntaje) + '.';
       }
@@ -951,23 +954,28 @@
 
   // ---------- Acciones ----------
   let tToast;
-  function avisar(t) {
+  function avisar(t, ms = 2600) {
     const el = $('#toast');
     el.textContent = t;
     el.hidden = false;
     clearTimeout(tToast);
-    tToast = setTimeout(() => { el.hidden = true; }, 2600);
+    tToast = setTimeout(() => { el.hidden = true; }, ms);
   }
 
+  const COMO_TEXTO = 'En GeoGuessr, compártelo como texto, no como imagen, y cópialo de nuevo.';
   // como.igual: publicar aunque venga raro. como.solo: lo pegó la app sin que nadie tocara nada.
   function publicarResultado(texto, como = {}) {
-    texto = (texto || '').trim();
+    texto = conSaltos(texto || '');
     if (!texto) { abrirPegar(); return; }
     if (!st.yo) { st.pendiente = texto; pedirNombre(); return; }
     const r = leerResultado(texto, juegos());
     const j = juegoDe(r.juego);
+    if (j && r.puntaje == null) { // por ejemplo, solo el link, que es lo que sale al compartir la imagen de GeoGuessr
+      avisar('Ahí no viene el puntaje de ' + j.nombre + '. ' + (j.id === 'geoguessr' ? COMO_TEXTO : 'Copia el resultado completo.'), 5000);
+      return;
+    }
     // Si no es un resultado de un juego conocido, no se publica (Andro, 2026-12-21: "que salga error mejor que un chat")
-    if (!j || r.puntaje == null) {
+    if (!j) {
       avisar('Eso no es un resultado de ' + juegos().map((x) => x.nombre).join(', ').replace(/, ([^,]*)$/, ' o $1') + '. No se publicó.');
       return;
     }
@@ -990,6 +998,9 @@
     try {
       const t = await navigator.clipboard.readText();
       if (t && t.trim()) { publicarResultado(t); return; }
+      abrirPegar();
+      $('#pegar-nota').textContent = 'No hay texto copiado. ' + COMO_TEXTO;
+      return;
     } catch (e) { /* sin permiso o sin soporte: se pega a mano */ }
     abrirPegar();
   }
@@ -1005,7 +1016,7 @@
     try {
       const permiso = await navigator.permissions.query({ name: 'clipboard-read' });
       if (permiso.state !== 'granted') return;
-      const t = (await navigator.clipboard.readText()).trim();
+      const t = conSaltos(await navigator.clipboard.readText());
       if (!t || t === localStorage.getItem('yj-porta-visto')) return;
       const r = leerResultado(t, juegos());
       const dia = diaSegunTexto(r);
@@ -1155,6 +1166,7 @@
     e.preventDefault();
     const t = $('#mensaje').value.trim();
     if (!t || !st.yo) return;
+    if (esResultadoCompleto(t)) { $('#mensaje').value = ''; $('#sugerencias').hidden = true; publicarResultado(t); return; }
     Datos.publicar({ tipo: 'mensaje', dia: hoy(), autor: st.yo, texto: t, cita: st.respondiendo, menciones: mencionesDe(t) });
     $('#mensaje').value = '';
     st.respondiendo = null;
@@ -1173,11 +1185,29 @@
   });
   $('#resp-cancelar').addEventListener('click', () => { st.respondiendo = null; pintarRespuesta(); });
 
-  // Pegar un resultado con Ctrl+V en cualquier parte que no sea un campo de texto
+  // Un resultado completo escrito o pegado en el chat va como tarjeta, no como mensaje (Ian, 2026-12-23).
+  // Solo si trae todas las rondas: hablar de un puntaje sigue siendo un mensaje.
+  function esResultadoCompleto(t) {
+    t = conSaltos(t);
+    const r = leerResultado(t, juegos());
+    return r.puntaje != null && !problemaDe(r, t);
+  }
+
+  // Pegar un resultado con Ctrl+V en cualquier parte. En los campos de texto se pega normal,
+  // salvo un resultado completo en el cuadro de mensaje.
   document.addEventListener('paste', (e) => {
-    if (e.target.closest && e.target.closest('input, textarea')) return;
     const t = e.clipboardData && e.clipboardData.getData('text');
-    if (t) { e.preventDefault(); publicarResultado(t); }
+    const campo = e.target.closest && e.target.closest('input, textarea');
+    if (!t && e.clipboardData && [...e.clipboardData.files].some((f) => f.type.startsWith('image/'))) {
+      // La imagen no se puede leer: decirlo, en vez de que no pase nada
+      e.preventDefault();
+      if ($('#dlg-pegar').open) $('#pegar-nota').textContent = 'Eso es una imagen y no puedo leerla. ' + COMO_TEXTO;
+      else avisar('Eso es una imagen y no puedo leerla. ' + COMO_TEXTO, 5000);
+      return;
+    }
+    if (!t || (campo && !(campo.id === 'mensaje' && esResultadoCompleto(t)))) return;
+    e.preventDefault();
+    publicarResultado(t);
   });
 
   $('#form-pegar').addEventListener('submit', () => {
