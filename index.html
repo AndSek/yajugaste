@@ -101,12 +101,12 @@
 
 <dialog id="dlg-pegar" class="dlg">
   <form method="dialog" id="form-pegar">
-    <h2>Pega tu resultado</h2>
-    <p class="gris">Copia el resultado en el juego y pégalo aquí.</p>
+    <h2 id="pegar-titulo">Pega tu resultado</h2>
+    <p class="gris" id="pegar-nota">Copia el resultado en el juego y pégalo aquí.</p>
     <textarea id="txt-pegar" rows="7" aria-label="Resultado copiado del juego"></textarea>
     <div class="dlg-botones">
       <button type="button" class="btn-gris" id="pegar-cancelar">Cancelar</button>
-      <button type="submit" class="btn-azul">Publicar</button>
+      <button type="submit" class="btn-azul" id="pegar-ok">Publicar</button>
     </div>
   </form>
 </dialog>
