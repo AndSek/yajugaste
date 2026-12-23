@@ -418,9 +418,14 @@
       // Cada fila de 10 cuadros es una ronda: los de color son lo que sumó (aprox. 500 puntos cada uno)
       // Solo se cuentan los cuadros: una ronda perfecta trae además un 🎯 al final
       const filas = t.split('\n').map((x) => [...x].filter((c) => /[⬛⬜🟥🟧🟨🟩🟦🟪🟫]/u.test(c))).filter((f) => f.length === 10);
-      // Con el detalle activado en GeoGuessr, bajo cada fila vienen los puntos de la ronda ("3,123 pts · …")
-      const pts = [...t.matchAll(/^\s*(\d{1,3}(?:[.,'’\u00a0\u202f ]\d{3})*)\s*\p{L}+\.?\s*·/gmu)].map((x) => Number(x[1].replace(/\D/g, '')));
-      if (filas.length && pts.length === filas.length) return pts.map((v) => ({ v, max: 5000, txt: fmt(v) }));
+      // Con el detalle activado, bajo cada fila viene "1996 pts · 1370 km · 🚶 0 pasos · ⏱️ 1:13" (los miles, con o sin separador)
+      const det = [...t.matchAll(/^\s*(\d{1,3}(?:[.,'’\u00a0\u202f ]\d{3})+|\d+)\s*\p{L}+\.?\s*·(.*)$/gmu)];
+      if (filas.length && det.length === filas.length) {
+        return det.map((x) => {
+          const v = Number(x[1].replace(/\D/g, ''));
+          return { v, max: 5000, txt: fmt(v), sub: x[2].replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '').split('·').map((y) => y.trim()).filter(Boolean).join(' · ') };
+        });
+      }
       return filas.length ? filas.map((f) => { const v = f.filter((c) => c !== '⬛').length; return { v, max: 10, txt: '' }; }) : null;
     }
     if (p.juego === 'krillion') {
@@ -982,7 +987,13 @@
     const dia = diaDelResultado(r);
     if (yaAnotado(j.id, dia)) { avisar('Ya anotaste tu ' + j.nombre + (r.numero != null ? ' #' + r.numero : ' de hoy')); return; }
     const problema = como.igual ? '' : problemaDe(r, texto);
-    if (problema) { abrirPegar(texto, j.nombre + ': ' + problema); return; }
+    if (problema) { abrirPegar(texto, 'Revisa tu resultado', j.nombre + ': ' + problema + (problema.includes('Si lo publicas') ? '' : ' Cópialo de nuevo en el juego y pégalo aquí, o publícalo así.')); return; }
+    // GeoGuessr parte siempre con el detalle apagado: se pide, sin obligar (Andro, 2026-12-23)
+    if (!como.igual && j.id === 'geoguessr' && (rondasDe({ juego: j.id, texto }) || [{}])[0].max === 10) {
+      abrirPegar(texto, 'Falta el detalle', 'En GeoGuessr, activa «Mostrar detalles de las rondas», copia de nuevo y pégalo aquí. Así se ven tus puntos por ronda.');
+      return;
+    }
+    if ($('#dlg-pegar').open) $('#dlg-pegar').close();
     Datos.publicar({ tipo: 'resultado', dia, autor: st.yo, juego: r.juego, numero: r.numero, puntaje: r.puntaje, max: r.max, rondas: r.rondas || null, texto });
     st.tab = 'hoy';
     st.abierto = null;
@@ -1010,7 +1021,9 @@
   // después de aceptarlo en el botón de pegar). iPhone y Firefox exigen un toque cada vez: ahí no hace nada.
   let mirando = false;
   async function pegarSolo() {
-    const ocupada = () => !st.yo || st.cargando || document.hidden || !document.hasFocus() || document.querySelector('dialog[open]');
+    // Si está abierta la ventana que pide copiar de nuevo y no la han tocado, también se mira: lo nuevo la reemplaza
+    const esperando = () => st.raro && $('#dlg-pegar').open && $('#txt-pegar').value === st.raro;
+    const ocupada = () => !st.yo || st.cargando || document.hidden || !document.hasFocus() || (document.querySelector('dialog[open]') && !esperando());
     if (mirando || ocupada() || juegos().every((j) => jugadosHoy(st.yo).has(j.id))) return;
     mirando = true;
     try {
@@ -1026,20 +1039,20 @@
       // Si es igual al que ya publicó otro, lo copiaste de esa persona: no es tuyo
       const plano = (x) => (x || '').replace(/\s+/g, ' ').trim();
       if (Datos.posts().some((p) => p.tipo === 'resultado' && p.juego === r.juego && plano(p.texto) === plano(t))) return;
-      localStorage.setItem('yj-porta-visto', t); // si viene raro, se pregunta una sola vez
       publicarResultado(t, { solo: true });
     } catch (e) { /* sin permiso o sin soporte: queda el botón de pegar */ } finally { mirando = false; }
   }
 
-  // Con problema: muestra lo pegado y qué tiene de raro, para copiarlo de nuevo o publicarlo igual
-  function abrirPegar(texto = '', problema = '') {
-    $('#pegar-titulo').textContent = problema ? 'Revisa tu resultado' : 'Pega tu resultado';
-    $('#pegar-nota').textContent = problema ? problema + (problema.includes('Si lo publicas') ? '' : ' Cópialo de nuevo en el juego y pégalo aquí, o publícalo así.') : 'Copia el resultado en el juego y pégalo aquí.';
-    $('#pegar-ok').textContent = problema ? 'Publicar igual' : 'Publicar';
+  // Con texto: muestra lo pegado y qué le falta, para copiarlo de nuevo o publicarlo igual
+  function abrirPegar(texto = '', titulo = 'Pega tu resultado', nota = 'Copia el resultado en el juego y pégalo aquí.') {
+    $('#pegar-titulo').textContent = titulo;
+    $('#pegar-nota').textContent = nota;
+    $('#pegar-ok').textContent = texto ? 'Publicar igual' : 'Publicar';
     $('#txt-pegar').value = texto;
-    st.raro = problema ? $('#txt-pegar').value : null;
-    $('#dlg-pegar').showModal();
-    if (problema) $('#txt-pegar').select(); else $('#txt-pegar').focus();
+    st.raro = texto ? $('#txt-pegar').value : null;
+    if (texto) localStorage.setItem('yj-porta-visto', texto); // el pegado solo no vuelve a preguntar por este
+    if (!$('#dlg-pegar').open) $('#dlg-pegar').showModal();
+    if (texto) $('#txt-pegar').select(); else $('#txt-pegar').focus();
   }
   $('#txt-pegar').addEventListener('input', () => { $('#pegar-ok').textContent = st.raro && $('#txt-pegar').value === st.raro ? 'Publicar igual' : 'Publicar'; });
 

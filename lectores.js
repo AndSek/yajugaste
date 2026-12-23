@@ -72,7 +72,8 @@ function conSaltos(texto) {
   if (t.includes('\n')) return t;
   const k = t.match(/^(Krillion\s*#\s*\d+\s+\D*?)\s*([\d.,]+)\s+(\D+)$/i);
   if (k) return k[1] + '\n' + k[2] + '\n\n' + k[3];
-  return t.replace(/\s+(?=[🟥🟧🟨🟩🟦🟪🟫⬛⬜]{5}|[🌎🌍🌏][🟥🟧🟨🟩🟦🟪🟫⬛⬜]|\d\uFE0F?\u20E3|Score:|https?:|www\.|──)/gu, '\n');
+  return t.replace(/\s+(?=[🟥🟧🟨🟩🟦🟪🟫⬛⬜]{5}|[🌎🌍🌏][🟥🟧🟨🟩🟦🟪🟫⬛⬜]|\d\uFE0F?\u20E3|Score:|https?:|www\.|──)/gu, '\n')
+    .replace(/([🟪🟨⬛]{10}(?: 🎯)?) +(?=\d)/gu, '$1\n'); // el detalle de GeoGuessr va bajo cada fila
 }
 
 // Devuelve { juego, numero, puntaje, max, rondas }. Si no sabe leer el puntaje, puntaje = null
