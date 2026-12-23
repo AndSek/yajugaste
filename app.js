@@ -53,13 +53,16 @@
     Datos.posts().forEach((p) => { if (p.tipo === 'resultado' && p.juego === id && p.dia > dia && p.dia <= tope) dia = p.dia; });
     return (cacheDia.m[id] = dia);
   }
-  function diaDelResultado(r) {
+  // El día que dice el propio resultado: por su fecha (GeoGuessr) o por su número. null si no lo dice.
+  function diaSegunTexto(r) {
+    if (r.fecha) return r.fecha;
     const j = juegoDe(r.juego);
-    if (r.fecha && r.fecha >= sumarDias(hoy(), -1) && r.fecha <= sumarDias(hoy(), 1)) return r.fecha; // GeoGuessr trae la fecha
-    if (j && j.ancla && r.numero != null) {
-      const d = sumarDias(j.ancla[1], r.numero - j.ancla[0]);
-      if (d >= sumarDias(hoy(), -1) && d <= sumarDias(hoy(), 1)) return d;
-    }
+    return j && j.ancla && r.numero != null ? sumarDias(j.ancla[1], r.numero - j.ancla[0]) : null;
+  }
+  const cercaDeHoy = (dia) => dia >= sumarDias(hoy(), -1) && dia <= sumarDias(hoy(), 1);
+  function diaDelResultado(r) {
+    const d = diaSegunTexto(r);
+    if (d && cercaDeHoy(d)) return d;
     return r.juego ? diaJuego(r.juego) : hoy();
   }
   // Hoy: los mensajes de hoy y los resultados del día actual de cada juego
@@ -402,18 +405,19 @@
       return r.length ? r.map((v) => ({ v, max: 100, txt: String(v) })) : null;
     }
     if (p.juego === 'timeguessr') {
-      const r = [...t.matchAll(/🏆\s*([\d.,]+)\s*·\s*📅\s*([^·\n]+?)\s*·\s*🌍\s*([\d.,]+)\s*(mi|km)/gu)].map((x) => {
+      const r = [...t.matchAll(/🏆\s*([\d.,]+)\s*·\s*📅\s*([^·\n]+?)\s*·\s*🌍\s*([\d.,]+)\s*(mi|km|m|ft|yd)\b/gu)].map((x) => {
         const v = +x[1].replace(/[.,]/g, '');
         const dist = parseFloat(x[3].replace(/,/g, ''));
-        const km = x[4] === 'mi' ? dist * 1.609 : dist;
+        const km = dist * { km: 1, mi: 1.609, m: 0.001, ft: 0.0003048, yd: 0.0009144 }[x[4]]; // muy cerca, el juego lo da en metros
         const anos = x[2].trim().replace(/^(\d+)y$/, (m0, n) => n === '0' ? 'año exacto' : n + (n === '1' ? ' año' : ' años'));
-        return { v, max: 10000, txt: fmt(v), sub: anos + ' · ' + (km < 10 ? km.toFixed(1) : fmt(Math.round(km))) + ' km' };
+        return { v, max: 10000, txt: fmt(v), sub: anos + ' · ' + (km < 1 ? Math.round(km * 1000) + ' m' : (km < 10 ? km.toFixed(1) : fmt(Math.round(km))) + ' km') };
       });
       return r.length ? r : null;
     }
     if (p.juego === 'geoguessr') {
       // Cada fila de 10 cuadros es una ronda: los de color son lo que sumó (aprox. 500 puntos cada uno)
-      const filas = t.split('\n').map((x) => [...x.trim()].filter((c) => /\p{Emoji_Presentation}/u.test(c))).filter((f) => f.length === 10);
+      // Solo se cuentan los cuadros: una ronda perfecta trae además un 🎯 al final
+      const filas = t.split('\n').map((x) => [...x].filter((c) => /[⬛⬜🟥🟧🟨🟩🟦🟪🟫]/u.test(c))).filter((f) => f.length === 10);
       return filas.length ? filas.map((f) => { const v = f.filter((c) => c !== '⬛').length; return { v, max: 10, txt: '' }; }) : null;
     }
     if (p.juego === 'krillion') {
@@ -424,6 +428,29 @@
       return r.length && r.every(Boolean) ? r.map(([etq, v]) => ({ v, max: 100, txt: String(v), etq })) : null;
     }
     return null;
+  }
+  // Revisa que el resultado venga completo (Andro, 2026-12-23). Devuelve qué tiene de raro, o '' si está bien.
+  const RONDAS = { krillion: 7, sizeitup: 5, timeguessr: 5, geoguessr: 5 };
+  function problemaDe(r, texto) {
+    if (r.puntaje > r.max) return 'El puntaje (' + fmt(r.puntaje) + ') pasa el máximo del juego (' + fmt(r.max) + ').';
+    const n = RONDAS[r.juego];
+    if (n) {
+      // El modo Emoji de TimeGuessr no trae puntaje por ronda: se cuentan sus filas
+      const soloFilas = r.juego === 'timeguessr' && !texto.includes('🏆');
+      const rondas = soloFilas ? texto.split('\n').filter((l) => l.includes('📅')) : rondasDe({ juego: r.juego, texto }) || [];
+      if (!rondas.length) return 'No pude leer las rondas, solo el puntaje.';
+      if (rondas.length < n) return 'Solo aparecen ' + rondas.length + ' de ' + n + ' rondas.';
+      if (rondas.length > n) return 'Aparecen ' + rondas.length + ' rondas y el juego tiene ' + n + '.';
+      if (!soloFilas && r.juego !== 'geoguessr') { // GeoGuessr no trae el puntaje de cada ronda
+        const suma = rondas.reduce((a, x) => a + x.v, 0);
+        if (suma !== r.puntaje) return 'Las rondas suman ' + fmt(suma) + ' y el puntaje dice ' + fmt(r.puntaje) + '.';
+      }
+    }
+    const dia = diaSegunTexto(r);
+    if (dia && !cercaDeHoy(dia)) {
+      return 'Es del ' + new Intl.DateTimeFormat('es-CL', { timeZone: 'UTC', day: 'numeric', month: 'long' }).format(new Date(dia + 'T12:00:00Z')) + '. Si lo publicas, queda anotado como el de hoy.';
+    }
+    return '';
   }
   function detalleVisual(p) {
     const r = rondasDe(p);
@@ -932,7 +959,8 @@
     tToast = setTimeout(() => { el.hidden = true; }, 2600);
   }
 
-  function publicarResultado(texto) {
+  // como.igual: publicar aunque venga raro. como.solo: lo pegó la app sin que nadie tocara nada.
+  function publicarResultado(texto, como = {}) {
     texto = (texto || '').trim();
     if (!texto) { abrirPegar(); return; }
     if (!st.yo) { st.pendiente = texto; pedirNombre(); return; }
@@ -944,15 +972,19 @@
       return;
     }
     const dia = diaDelResultado(r);
-    if (j && Datos.posts().some((p) => p.tipo === 'resultado' && p.autor === st.yo && p.juego === j.id && p.dia === dia)) { avisar('Ya anotaste tu ' + j.nombre + (r.numero != null ? ' #' + r.numero : ' de hoy')); return; }
+    if (yaAnotado(j.id, dia)) { avisar('Ya anotaste tu ' + j.nombre + (r.numero != null ? ' #' + r.numero : ' de hoy')); return; }
+    const problema = como.igual ? '' : problemaDe(r, texto);
+    if (problema) { abrirPegar(texto, j.nombre + ': ' + problema); return; }
     Datos.publicar({ tipo: 'resultado', dia, autor: st.yo, juego: r.juego, numero: r.numero, puntaje: r.puntaje, max: r.max, rondas: r.rondas || null, texto });
     st.tab = 'hoy';
     st.abierto = null;
     $('#volver').hidden = true;
     st.irAbajo = true;
     pintar();
-    avisar(j.nombre + ' ' + fmt(r.puntaje) + ' anotado.' + (postsHoy().some((p) => p.juego === j.id && p.autor !== st.yo) ? ' Ya ves los de todos.' : ''));
+    avisar((como.solo ? 'Pegué tu ' + j.nombre + ': ' + fmt(r.puntaje) + '.' : j.nombre + ' ' + fmt(r.puntaje) + ' anotado.') + (postsHoy().some((p) => p.juego === j.id && p.autor !== st.yo) ? ' Ya ves los de todos.' : ''));
   }
+
+  const yaAnotado = (juego, dia) => Datos.posts().some((p) => p.tipo === 'resultado' && p.autor === st.yo && p.juego === juego && p.dia === dia);
 
   async function pegarDelPortapapeles() {
     try {
@@ -962,11 +994,43 @@
     abrirPegar();
   }
 
-  function abrirPegar() {
-    $('#txt-pegar').value = '';
-    $('#dlg-pegar').showModal();
-    $('#txt-pegar').focus();
+  // Al abrir la app o volver a ella: si lo copiado es un resultado vigente que falta anotar, se publica solo
+  // (Andro, 2026-12-23). Solo donde el navegador ya dio permiso para leer el portapapeles (Chrome y parecidos,
+  // después de aceptarlo en el botón de pegar). iPhone y Firefox exigen un toque cada vez: ahí no hace nada.
+  let mirando = false;
+  async function pegarSolo() {
+    const ocupada = () => !st.yo || st.cargando || document.hidden || !document.hasFocus() || document.querySelector('dialog[open]');
+    if (mirando || ocupada() || juegos().every((j) => jugadosHoy(st.yo).has(j.id))) return;
+    mirando = true;
+    try {
+      const permiso = await navigator.permissions.query({ name: 'clipboard-read' });
+      if (permiso.state !== 'granted') return;
+      const t = (await navigator.clipboard.readText()).trim();
+      if (!t || t === localStorage.getItem('yj-porta-visto')) return;
+      const r = leerResultado(t, juegos());
+      const dia = diaSegunTexto(r);
+      if (r.puntaje == null || !dia || !cercaDeHoy(dia) || dia < diaJuego(r.juego)) return;
+      await Datos.refrescar(); // por si ya lo anotaste en otro aparato
+      if (!Datos.conectado || ocupada() || yaAnotado(r.juego, dia)) return;
+      // Si es igual al que ya publicó otro, lo copiaste de esa persona: no es tuyo
+      const plano = (x) => (x || '').replace(/\s+/g, ' ').trim();
+      if (Datos.posts().some((p) => p.tipo === 'resultado' && p.juego === r.juego && plano(p.texto) === plano(t))) return;
+      localStorage.setItem('yj-porta-visto', t); // si viene raro, se pregunta una sola vez
+      publicarResultado(t, { solo: true });
+    } catch (e) { /* sin permiso o sin soporte: queda el botón de pegar */ } finally { mirando = false; }
   }
+
+  // Con problema: muestra lo pegado y qué tiene de raro, para copiarlo de nuevo o publicarlo igual
+  function abrirPegar(texto = '', problema = '') {
+    $('#pegar-titulo').textContent = problema ? 'Revisa tu resultado' : 'Pega tu resultado';
+    $('#pegar-nota').textContent = problema ? problema + (problema.includes('Si lo publicas') ? '' : ' Cópialo de nuevo en el juego y pégalo aquí, o publícalo así.') : 'Copia el resultado en el juego y pégalo aquí.';
+    $('#pegar-ok').textContent = problema ? 'Publicar igual' : 'Publicar';
+    $('#txt-pegar').value = texto;
+    st.raro = problema ? $('#txt-pegar').value : null;
+    $('#dlg-pegar').showModal();
+    if (problema) $('#txt-pegar').select(); else $('#txt-pegar').focus();
+  }
+  $('#txt-pegar').addEventListener('input', () => { $('#pegar-ok').textContent = st.raro && $('#txt-pegar').value === st.raro ? 'Publicar igual' : 'Publicar'; });
 
   function pedirNombre() {
     const lista = miembros();
@@ -1118,7 +1182,8 @@
 
   $('#form-pegar').addEventListener('submit', () => {
     const t = $('#txt-pegar').value;
-    setTimeout(() => publicarResultado(t), 0);
+    const igual = !!st.raro && t === st.raro; // ya vio el problema y no cambió nada
+    setTimeout(() => publicarResultado(t, { igual }), 0);
   });
   $('#pegar-cancelar').addEventListener('click', () => $('#dlg-pegar').close());
 
@@ -1151,6 +1216,9 @@
     $('#volver').hidden = false;
   });
   $('#volver-pegar').addEventListener('click', pegarDelPortapapeles);
+  // El navegador solo deja leer con la app en primer plano, y eso a veces llega después de hacerse visible
+  document.addEventListener('visibilitychange', pegarSolo);
+  window.addEventListener('focus', pegarSolo);
   $('#volver-cerrar').addEventListener('click', () => { $('#volver').hidden = true; st.abierto = null; });
 
   Datos.alCambiar(pintar);
@@ -1175,7 +1243,7 @@
     else if (compartido) publicarResultado(compartido);
     sincronizarAvisos(false).then(() => {
       if (st.yo && !bienvenidaHecha()) abrirBienvenida();
-      else pintar();
+      else { pintar(); pegarSolo(); }
     });
   });
 
