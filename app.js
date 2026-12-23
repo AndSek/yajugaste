@@ -617,21 +617,23 @@
 
   function vistaStats() {
     const { grupos, gana, pts, mes, lunes } = calcular();
-    const tabla = Object.entries(pts).sort((a, b) => b[1] - a[1]);
+    // Solo entra al ranking quien ya sumó en la semana, para que no lo llene la gente que se conecta y no juega (Andro, 2026-12-22)
+    const tabla = Object.entries(pts).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]);
     const mios = pts[st.yo] || 0;
     const maxP = Math.max(1, ...tabla.map((x) => x[1]));
     let titulo = 'Sin puntos aún';
     let sub = '';
-    if (tabla.some((x) => x[1] > 0)) {
+    if (tabla.length) {
       const pos = 1 + tabla.filter((x) => x[1] > mios).length;
-      titulo = 'Vas ' + pos + 'º';
+      if (mios > 0) titulo = 'Vas ' + pos + 'º'; // sin puntos no sales en el ranking, así que tampoco tienes puesto
       if (pos === 1) {
         const seg = tabla.find((x) => x[0] !== st.yo);
         if (seg && mios > seg[1]) sub = 'le sacas ' + (mios - seg[1]) + ' a ' + seg[0];
         else if (seg && mios === seg[1]) sub = 'empatado con ' + seg[0];
       } else {
         const arriba = tabla.filter((x) => x[1] > mios).pop();
-        sub = 'a ' + (arriba[1] - mios) + ' puntos de ' + arriba[0];
+        const dif = arriba[1] - mios;
+        sub = 'a ' + dif + (dif === 1 ? ' punto de ' : ' puntos de ') + arriba[0];
       }
     }
     // Podio de la semana (Andro, 2026-12-21): fotos, gradas oro/plata/bronce, sin emojis
@@ -647,7 +649,7 @@
     [1, 0, 2].filter((i) => tabla[i]).forEach((i) => {
       const [n, p] = tabla[i];
       const pu = Math.min(puesto(i), 3);
-      h += '<div class="grada' + (pu === 1 && p > 0 ? ' lider' : '') + '"' + tocable(n) + '><span class="podio-av">' + av(n) + '</span><span class="podio-n">' + nom(n) + '</span>' +
+      h += '<div class="grada' + (pu === 1 ? ' lider' : '') + '"' + tocable(n) + '><span class="podio-av">' + av(n) + '</span><span class="podio-n">' + nom(n) + '</span>' +
         '<div class="escalon ' + medalla[pu] + '" style="height:' + alto[pu] + 'px"><b class="num">' + p + '</b><small>' + (p === 1 ? 'pt' : 'pts') + '</small></div></div>';
     });
     h += '</div>';
