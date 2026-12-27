@@ -1,0 +1,6 @@
+{
+  "cortar": ["supabase.co"],
+  "recorridos": [
+    { "nombre": "Entrar por primera vez", "abrir": "", "pasos": [{ "ver": "¿Quién eres?" }, { "ver": "Krillion" }] }
+  ]
+}
