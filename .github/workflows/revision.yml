@@ -1,0 +1,31 @@
+# Revisa cada cambio antes de publicarlo: que no traiga llaves y que la página abra sin errores.
+# main exige que pase (Settings > Branches). Los pasos están en .github/revision/.
+name: Revisión
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: revision-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  revision:
+    name: revision
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Buscar llaves
+        run: node .github/revision/buscar-llaves.js HEAD^1..HEAD^2
+      - name: Abrir la página
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" --no-audit --no-fund --ignore-scripts playwright-core@1.63.0
+          node .github/revision/abrir-pagina.js "$RUNNER_TEMP/pw/node_modules"
